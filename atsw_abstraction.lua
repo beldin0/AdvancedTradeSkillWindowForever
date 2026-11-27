@@ -333,10 +333,14 @@ function ATSW_API.GetRecipeRequirements(recipeID)
 end
 
 function ATSW_API.CraftRecipe(recipeID, count)
-	if not recipeID then return; end
+	if not recipeID or type(recipeID) ~= "number" or recipeID <= 0 then return false; end
+	if InCombatLockdown and InCombatLockdown() then return false; end
+	local craftCount = math.max(1, math.floor(tonumber(count) or 1));
 	if C_TradeSkillUI and C_TradeSkillUI.CraftRecipe then
-		C_TradeSkillUI.CraftRecipe(recipeID, count or 1);
+		C_TradeSkillUI.CraftRecipe(recipeID, craftCount);
+		return true;
 	end
+	return false;
 end
 
 -- Mapping function: ItemID -> RecipeID (essential for ID-based Crafting Tree)
@@ -399,15 +403,6 @@ end
 
 function ATSW_SelectTradeSkill(recipeID)
 	atsw_selectedRecipeID = recipeID;
-	if ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.SelectRecipe then
-		-- Only sync if safe and not in combat; do not taint protected frames
-		if not InCombatLockdown() and ProfessionsFrame:IsVisible() then
-			local info = ATSW_API.GetRecipeInfo(recipeID);
-			if info then
-				pcall(ProfessionsFrame.CraftingPage.SelectRecipe, ProfessionsFrame.CraftingPage, info);
-			end
-		end
-	end
 end
 
 function ATSW_GetTradeSkillCooldown(recipeID)

@@ -2,11 +2,11 @@
 ## Interface-Camelot: 16001
 ## Interface-Forever: 16001
 ## Title: Advanced Trade Skill Window
-## Notes: Enhanced profession window with crafting queue, multi-step crafting tree, reagent tracker, merchant auto-buy, and custom sorting (Ported for WoW: Forever 16001 / 12.x engine).
+## Notes: Enhanced profession window with embedded native counts & crafting tree queue on ProfessionsFrame, reagent tracker, merchant auto-buy, and custom sorting (WoW: Forever 16001 / 12.x engine).
 ## Author: Rene Schneider (Slarti), Ported for WoW: Forever
-## Version: 0.7.2
-## SavedVariables: atsw_orderby, atsw_disabled, atsw_savedqueue, atsw_savednecessaryitems, atsw_customsorting, atsw_customheaders, atsw_itemlist, atsw_bankitemlist, atsw_merchantlist, atsw_prescanned
-## SavedVariablesPerCharacter: atsw_considerbank, atsw_consideralts, atsw_considermerchants, atsw_autobuy, atsw_multicount, atsw_recipetooltip, atsw_displayshoppinglist, atsw_displayreagentlist, atsw_newrecipelinks
+## Version: 0.7.5
+## SavedVariables: atsw_orderby, atsw_disabled, atsw_savedqueue, atsw_savednecessaryitems, atsw_customsorting, atsw_customheaders, atsw_itemlist, atsw_bankitemlist, atsw_merchantlist, atsw_merchantlist_ids, atsw_prescanned, atsw_embeddedmode
+## SavedVariablesPerCharacter: atsw_considerbank, atsw_consideralts, atsw_considermerchants, atsw_autobuy, atsw_multicount, atsw_recipetooltip, atsw_displayshoppinglist, atsw_displayreagentlist, atsw_newrecipelinks, atsw_native_onlycraftable
 
 atsw_language.lua
 atsw_abstraction.lua

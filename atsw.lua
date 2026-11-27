@@ -35,6 +35,7 @@ atsw_tradeskillByRecipeID = {};
 atsw_tradeskillheaders = {};
 atsw_skilllisting = {};
 atsw_tradeskillcounter = {};
+atsw_tradeskillinvcounter = {};
 atsw_selectedskill = "";
 atsw_displayedgroup = "";
 atsw_retries = 0;
@@ -61,6 +62,69 @@ atsw_bankitemlist_ids = {};
 atsw_merchantlist_ids = {};
 
 atsw_pending_tradeskill_open = false;
+atsw_embeddedmode = true;
+atsw_professions_hooked = false;
+atsw_native_badge_frame = nil;
+atsw_native_schematic_badge = nil;
+atsw_native_overlay_container = nil;
+atsw_native_row_overlays = setmetatable({}, { __mode = "k" });
+atsw_native_onlycraftable = false;
+
+-- Built-in fallback table of standard vendor-sold crafting reagents by itemID
+-- (augmented dynamically whenever MERCHANT_SHOW scans any merchant)
+atsw_default_merchant_ids = {
+	-- Threads & Tailoring dyes/bleach
+	[2320] = true,  -- Coarse Thread
+	[2321] = true,  -- Fine Thread
+	[4291] = true,  -- Silken Thread
+	[8343] = true,  -- Heavy Silken Thread
+	[14341] = true, -- Rune Thread
+	[2324] = true,  -- Bleach
+	[2325] = true,  -- Black Dye
+	[2604] = true,  -- Red Dye
+	[2605] = true,  -- Green Dye
+	[4340] = true,  -- Gray Dye
+	[4341] = true,  -- Yellow Dye
+	[4342] = true,  -- Purple Dye
+	[6260] = true,  -- Blue Dye
+	[6261] = true,  -- Orange Dye
+	[10290] = true, -- Pink Dye
+	-- Leatherworking / Blacksmithing / Engineering vendor mats
+	[4289] = true,  -- Salt
+	[2880] = true,  -- Weak Flux
+	[3466] = true,  -- Strong Flux
+	[18567] = true, -- Elemental Flux
+	[3857] = true,  -- Coal
+	[4399] = true,  -- Wooden Stock
+	[4400] = true,  -- Heavy Stock
+	-- Alchemy / Cooking vendor vials & staples
+	[3371] = true,  -- Empty Vial
+	[3372] = true,  -- Leaded Vial
+	[8925] = true,  -- Crystal Vial
+	[18256] = true, -- Imbued Vial
+	[159] = true,   -- Refreshing Spring Water
+	[1179] = true,  -- Ice Cold Milk
+	[1708] = true,  -- Sweet Nectar
+	[2678] = true,  -- Mild Spices
+	[2692] = true,  -- Hot Spices
+	[3713] = true,  -- Soothing Spices
+	[17194] = true, -- Holiday Spices
+	[2665] = true,  -- Stormwind Seasoning Herbs
+	[30817] = true, -- Simple Flour
+	[2596] = true,  -- Skin of Dwarven Stout
+	[2894] = true,  -- Rhapsody Malt
+	[4600] = true,  -- Cherry Grog
+	-- Enchanting / Inscription / Jewelcrafting vendor mats
+	[4470] = true,  -- Simple Wood
+	[11291] = true, -- Star Wood
+	[6217] = true,  -- Copper Rod
+	[38682] = true, -- Enchanting Vellum
+	[39350] = true, -- Weapon Vellum
+	[39354] = true, -- Light Parchment
+	[39501] = true, -- Heavy Parchment
+	[39502] = true, -- Resilient Parchment
+	[20815] = true, -- Jeweler's Kit
+};
 
 function ATSW_ApplyPanelBackdrop(frame)
 	if not frame or not frame.SetBackdrop then return; end
@@ -288,13 +352,31 @@ function ATSW_EnsureSavedVariables()
 	if type(atsw_itemlist) ~= "table" then atsw_itemlist = {}; end
 	if type(atsw_bankitemlist) ~= "table" then atsw_bankitemlist = {}; end
 	if type(atsw_merchantlist) ~= "table" then atsw_merchantlist = {}; end
+	if type(atsw_merchantlist_ids) ~= "table" then atsw_merchantlist_ids = {}; end
 	if type(atsw_prescanned) ~= "table" then atsw_prescanned = {}; end
+	if atsw_embeddedmode == nil then atsw_embeddedmode = true; end
+	if atsw_native_onlycraftable == nil then atsw_native_onlycraftable = false; end
+	atsw_consideralts = false;
 end
 
 function ATSW_SafeRegisterEvent(frame, event)
 	if frame and frame.RegisterEvent and event then
 		pcall(frame.RegisterEvent, frame, event);
 	end
+end
+
+function ATSW_SafeRegisterUnitEvent(frame, event, unit1, unit2)
+	if frame and frame.RegisterUnitEvent and event then
+		pcall(frame.RegisterUnitEvent, frame, event, unit1, unit2);
+	end
+end
+
+function ATSW_UnregisterCastEvents()
+	if not ATSWFrame then return; end
+	pcall(ATSWFrame.UnregisterEvent, ATSWFrame, "UNIT_SPELLCAST_STOP");
+	pcall(ATSWFrame.UnregisterEvent, ATSWFrame, "UNIT_SPELLCAST_CHANNEL_STOP");
+	pcall(ATSWFrame.UnregisterEvent, ATSWFrame, "UNIT_SPELLCAST_START");
+	pcall(ATSWFrame.UnregisterEvent, ATSWFrame, "UNIT_SPELLCAST_INTERRUPTED");
 end
 
 function ATSW_OnLoad(self)
@@ -323,10 +405,12 @@ function ATSW_OnLoad(self)
 	ATSW_SafeRegisterEvent(self, "AUCTION_HOUSE_SHOW");
 	ATSW_SafeRegisterEvent(self, "PLAYER_LOGOUT");
 	ATSW_SafeRegisterEvent(self, "UI_ERROR_MESSAGE");
+	ATSW_SafeRegisterEvent(self, "ADDON_ACTION_FAILED");
 
 	if ATSWInvSlotDropDown then ATSWInvSlotDropDown_OnLoad(ATSWInvSlotDropDown); end
 	if ATSWSubClassDropDown then ATSWSubClassDropDown_OnLoad(ATSWSubClassDropDown); end
 	if ATSWAllReagentListCharDropDown then ATSWAllReagentListCharDropDown_OnLoad(ATSWAllReagentListCharDropDown); end
+	ATSW_HookProfessionsFrame();
 end
 
 function ATSW_AnchorToProfessionsFrame()
@@ -370,6 +454,16 @@ function ATSW_ShowWindow()
 	if atsw_subclassfiltered[atsw_selectedskill] == nil then atsw_subclassfiltered[atsw_selectedskill] = {}; end
 	if atsw_invslotfiltered[atsw_selectedskill] == nil then atsw_invslotfiltered[atsw_selectedskill] = {}; end
 
+	if ATSWNativePanel and ATSWNativePanel:IsShown() then
+		ATSWNativePanel:Hide();
+	end
+	if atsw_native_badge_frame then
+		atsw_native_badge_frame:Hide();
+	end
+	if atsw_native_overlay_container then
+		atsw_native_overlay_container:Hide();
+	end
+
 	ATSW_AnchorToProfessionsFrame();
 	ATSWCheckerFrame:Show();
 	ATSWFrame:Show();
@@ -405,12 +499,491 @@ function ATSW_ShowWindow()
 	atsw_updatedelay = 0.5;
 end
 
+function ATSW_IsEmbeddedVisible()
+	return ATSWNativePanel and ATSWNativePanel:IsVisible() or false;
+end
+
+function ATSW_IsAnyUIVisible()
+	return (ATSWFrame and ATSWFrame:IsVisible()) or ATSW_IsEmbeddedVisible();
+end
+
+function ATSW_SafeSetQueueButtons(enabled, text)
+	local label = text or ATSW_STARTQUEUE;
+	local hasQueue = #atsw_queue > 0;
+	if ATSWQueueStartStopButton then
+		if enabled and hasQueue then ATSWQueueStartStopButton:Enable(); else ATSWQueueStartStopButton:Disable(); end
+		ATSWQueueStartStopButton:SetText(label);
+	end
+	if ATSWQueueDeleteButton then
+		if enabled and hasQueue then ATSWQueueDeleteButton:Enable(); else ATSWQueueDeleteButton:Disable(); end
+	end
+	if ATSWNativeStartStopButton then
+		if enabled and hasQueue then
+			ATSWNativeStartStopButton:Enable();
+		else
+			ATSWNativeStartStopButton:Disable();
+		end
+		ATSWNativeStartStopButton:SetText(label);
+	end
+	if ATSWNativeDeleteButton then
+		if enabled and hasQueue then
+			ATSWNativeDeleteButton:Enable();
+		else
+			ATSWNativeDeleteButton:Disable();
+		end
+	end
+end
+
+function ATSW_StartOrContinueProcessing()
+	if InCombatLockdown and InCombatLockdown() then
+		ATSW_DisplayMessage("ATSW: Cannot process crafting queue while in combat.");
+		return;
+	end
+	local btnText = (ATSWNativeStartStopButton and ATSWNativeStartStopButton:GetText())
+		or (ATSWQueueStartStopButton and ATSWQueueStartStopButton:GetText());
+	if btnText == ATSW_CONTINUEQUEUE then
+		if #atsw_queue > 0 then
+			ATSW_ProcessIt();
+			if atsw_processing then
+				ATSW_SafeSetQueueButtons(true, ATSW_STOPQUEUE);
+			end
+		else
+			ATSW_StartStopProcessing();
+		end
+	else
+		ATSW_StartStopProcessing();
+	end
+end
+
+function ATSW_GetNativeSelectedRecipeID()
+	if not ProfessionsFrame or not ProfessionsFrame.CraftingPage then return nil; end
+	local page = ProfessionsFrame.CraftingPage;
+	if page.SchematicForm and page.SchematicForm.GetRecipeInfo then
+		local ok, info = pcall(page.SchematicForm.GetRecipeInfo, page.SchematicForm);
+		if ok and info and info.recipeID then
+			return info.recipeID;
+		end
+	end
+	if page.GetCurrentRecipeInfo then
+		local ok, info = pcall(page.GetCurrentRecipeInfo, page);
+		if ok and info and info.recipeID then
+			return info.recipeID;
+		end
+	end
+	return atsw_selectedRecipeID;
+end
+
+function ATSW_SyncSelectedRecipeFromNative()
+	local recipeID = ATSW_GetNativeSelectedRecipeID();
+	if recipeID and recipeID > 0 then
+		atsw_selectedRecipeID = recipeID;
+	end
+	return atsw_selectedRecipeID;
+end
+
+function ATSW_FormatCountNumber(n)
+	if not n then return "0"; end
+	if n >= 99 then return "99+"; end
+	return tostring(n);
+end
+
+function ATSW_EnsureNativeOverlayContainer()
+	if not atsw_native_overlay_container then
+		atsw_native_overlay_container = CreateFrame("Frame", "ATSWNativeOverlayContainer", UIParent);
+		atsw_native_overlay_container:SetFrameStrata("HIGH");
+		atsw_native_overlay_container:EnableMouse(false);
+		atsw_native_overlay_container:SetAllPoints(UIParent);
+	end
+	return atsw_native_overlay_container;
+end
+
+function ATSW_GetOrCreateNativeRowOverlay(rowFrame)
+	local overlay = atsw_native_row_overlays[rowFrame];
+	if not overlay then
+		local container = ATSW_EnsureNativeOverlayContainer();
+		overlay = CreateFrame("Frame", nil, container);
+		overlay:EnableMouse(false);
+		overlay.countText = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall");
+		overlay.countText:SetPoint("RIGHT", overlay, "RIGHT", -28, 0);
+		overlay.countText:SetJustifyH("RIGHT");
+		overlay.dimTex = overlay:CreateTexture(nil, "BACKGROUND");
+		overlay.dimTex:SetAllPoints(overlay);
+		overlay.dimTex:SetColorTexture(0.04, 0.04, 0.06, 0.62);
+		overlay.dimTex:Hide();
+		atsw_native_row_overlays[rowFrame] = overlay;
+	end
+	overlay:ClearAllPoints();
+	overlay:SetPoint("TOPLEFT", rowFrame, "TOPLEFT", 0, 0);
+	overlay:SetPoint("BOTTOMRIGHT", rowFrame, "BOTTOMRIGHT", 0, 0);
+	local ok, lvl = pcall(rowFrame.GetFrameLevel, rowFrame);
+	if ok and type(lvl) == "number" then
+		overlay:SetFrameLevel(math.max(1, lvl + 3));
+	end
+	return overlay;
+end
+
+function ATSW_HideAllNativeRowOverlays()
+	for _, overlay in pairs(atsw_native_row_overlays) do
+		if overlay then
+			overlay:Hide();
+		end
+	end
+end
+
+function ATSW_UpdateNativeRecipeRow(rowFrame)
+	if not rowFrame or not rowFrame.GetElementData then return; end
+	local elementData = rowFrame:GetElementData();
+	local data = elementData and ((elementData.GetData and elementData:GetData()) or elementData.data or elementData);
+	local recipeInfo = data and data.recipeInfo;
+	if not recipeInfo or not recipeInfo.recipeID then
+		local existing = atsw_native_row_overlays[rowFrame];
+		if existing then existing:Hide(); end
+		return;
+	end
+
+	local recipeID = recipeInfo.recipeID;
+	local totalPossible, bagsPossible;
+	if atsw_tradeskillByRecipeID[recipeID] then
+		totalPossible = ATSW_GetNumItemsPossible(recipeID);
+		bagsPossible = ATSW_GetNumItemsPossibleWithInventory(recipeID);
+	else
+		totalPossible = recipeInfo.numAvailable or 0;
+		bagsPossible = totalPossible;
+	end
+
+	local shouldDim = (atsw_native_onlycraftable == true and totalPossible <= 0);
+	if totalPossible <= 0 and not shouldDim then
+		local existing = atsw_native_row_overlays[rowFrame];
+		if existing then existing:Hide(); end
+		return;
+	end
+
+	local overlay = ATSW_GetOrCreateNativeRowOverlay(rowFrame);
+	if shouldDim then
+		overlay.dimTex:Show();
+	else
+		overlay.dimTex:Hide();
+	end
+
+	if totalPossible > 0 then
+		local totalStr = ATSW_FormatCountNumber(totalPossible);
+		if atsw_multicount == true then
+			overlay.countText:SetText("[" .. totalStr .. "]");
+		else
+			overlay.countText:SetText("[" .. bagsPossible .. "/" .. totalStr .. "]");
+		end
+		if bagsPossible > 0 then
+			overlay.countText:SetTextColor(0.35, 0.95, 0.45);
+		elseif atsw_considermerchants == true then
+			overlay.countText:SetTextColor(0.35, 0.85, 1.00);
+		else
+			overlay.countText:SetTextColor(0.98, 0.78, 0.25);
+		end
+		overlay.countText:Show();
+	else
+		overlay.countText:Hide();
+	end
+	overlay:Show();
+end
+
+function ATSW_UpdateNativeRecipeListCounts()
+	if not ProfessionsFrame or not ProfessionsFrame.CraftingPage or not ProfessionsFrame.CraftingPage:IsShown() then
+		ATSW_HideAllNativeRowOverlays();
+		if atsw_native_overlay_container then atsw_native_overlay_container:Hide(); end
+		return;
+	end
+	if atsw_embeddedmode == false then
+		ATSW_HideAllNativeRowOverlays();
+		if atsw_native_overlay_container then atsw_native_overlay_container:Hide(); end
+		return;
+	end
+	ATSW_EnsureNativeOverlayContainer();
+	if ProfessionsFrame.GetScale then
+		atsw_native_overlay_container:SetScale(ProfessionsFrame:GetScale() or 1);
+	end
+	atsw_native_overlay_container:Show();
+	ATSW_HideAllNativeRowOverlays();
+	local recipeList = ProfessionsFrame.CraftingPage.RecipeList;
+	local scrollBox = recipeList and recipeList.ScrollBox;
+	if scrollBox and scrollBox.ForEachFrame then
+		pcall(scrollBox.ForEachFrame, scrollBox, ATSW_UpdateNativeRecipeRow);
+	end
+end
+
+function ATSW_UpdateEmbeddedUI()
+	ATSW_UpdateNativeRecipeListCounts();
+	if not ATSWNativePanel then return; end
+
+	if ATSWNativeStatusText and ATSWNativeDecrementButton then
+		ATSWNativeStatusText:ClearAllPoints();
+		ATSWNativeStatusText:SetPoint("TOPLEFT", ATSWNativePanel, "TOPLEFT", 12, -11);
+		ATSWNativeStatusText:SetPoint("RIGHT", ATSWNativeDecrementButton, "LEFT", -8, 0);
+	end
+
+	ATSW_SyncSelectedRecipeFromNative();
+	local recipeID = atsw_selectedRecipeID;
+	local entry = recipeID and atsw_tradeskillByRecipeID[recipeID];
+	local bagsPossible = 0;
+	local totalPossible = 0;
+	local canSelectCraft = false;
+
+	if entry then
+		bagsPossible = ATSW_GetNumItemsPossibleWithInventory(recipeID);
+		totalPossible = ATSW_GetNumItemsPossible(recipeID);
+		local totalStr = ATSW_FormatCountNumber(totalPossible);
+		canSelectCraft = true;
+		if ATSWNativeStatusText then
+			local displayName = entry.name or "";
+			ATSWNativeStatusText:SetText(string.format("|cffffd100%s|r  |cff9ca3af(|rBags: |cff59f273%d|r  Total: |cffffc840%s|r|cff9ca3af)|r", displayName, bagsPossible, totalStr));
+		end
+		if atsw_native_badge_frame and atsw_native_schematic_badge then
+			atsw_native_schematic_badge:SetText(string.format("ATSW Bags: %d  |  Total: %s", bagsPossible, totalStr));
+			if bagsPossible > 0 then
+				atsw_native_schematic_badge:SetTextColor(0.35, 0.95, 0.45);
+			elseif totalPossible > 0 and atsw_considermerchants == true then
+				atsw_native_schematic_badge:SetTextColor(0.35, 0.85, 1.00);
+			elseif totalPossible > 0 then
+				atsw_native_schematic_badge:SetTextColor(0.98, 0.78, 0.25);
+			else
+				atsw_native_schematic_badge:SetTextColor(0.65, 0.65, 0.68);
+			end
+			if ProfessionsFrame and ProfessionsFrame.GetScale then
+				atsw_native_badge_frame:SetScale(ProfessionsFrame:GetScale() or 1);
+			end
+			atsw_native_badge_frame:Show();
+		end
+	else
+		if ATSWNativeStatusText then
+			ATSWNativeStatusText:SetText("|cff9ca3afSelect a recipe to queue|r");
+		end
+		if atsw_native_badge_frame then
+			atsw_native_badge_frame:Hide();
+		end
+	end
+
+	if ATSWNativeQueueButton then
+		if canSelectCraft then ATSWNativeQueueButton:Enable(); else ATSWNativeQueueButton:Disable(); end
+	end
+	if ATSWNativeQueueAllButton then
+		if canSelectCraft and totalPossible > 0 then ATSWNativeQueueAllButton:Enable(); else ATSWNativeQueueAllButton:Disable(); end
+	end
+	if ATSWNativeBankCheck then ATSWNativeBankCheck:SetChecked(atsw_considerbank == true); end
+	if ATSWNativeVendorCheck then ATSWNativeVendorCheck:SetChecked(atsw_considermerchants == true); end
+	if ATSWNativeSeparateCheck then ATSWNativeSeparateCheck:SetChecked(atsw_multicount ~= true); end
+	if ATSWNativeOnlyCraftableCheck then ATSWNativeOnlyCraftableCheck:SetChecked(atsw_native_onlycraftable == true); end
+
+	local currentLabel = (ATSWNativeStartStopButton and ATSWNativeStartStopButton:GetText())
+		or (ATSWQueueStartStopButton and ATSWQueueStartStopButton:GetText())
+		or ATSW_STARTQUEUE;
+	local desiredLabel = ATSW_STARTQUEUE;
+	if atsw_processing then
+		desiredLabel = (currentLabel == ATSW_CONTINUEQUEUE) and ATSW_CONTINUEQUEUE or ATSW_STOPQUEUE;
+	elseif currentLabel == ATSW_CONTINUEQUEUE then
+		desiredLabel = ATSW_CONTINUEQUEUE;
+	end
+	ATSW_SafeSetQueueButtons(true, desiredLabel);
+
+	if #atsw_queue > 0 then
+		ATSWNativePanel:SetHeight(174);
+		if ATSWNativeQueueHeaderText then
+			ATSWNativeQueueHeaderText:SetText(string.format("Crafting Queue (%d step%s)", #atsw_queue, #atsw_queue == 1 and "" or "s"));
+			ATSWNativeQueueHeaderText:Show();
+		end
+	else
+		ATSWNativePanel:SetHeight(66);
+		if ATSWNativeQueueHeaderText then
+			ATSWNativeQueueHeaderText:Hide();
+		end
+	end
+end
+
+function ATSW_UpdateAllUIs()
+	if ATSWFrame and ATSWFrame:IsVisible() then
+		ATSWFrame_Update();
+	end
+	if ATSW_IsEmbeddedVisible() or (ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage:IsShown()) then
+		ATSW_UpdateEmbeddedUI();
+	end
+	ATSWFrame_UpdateQueue();
+end
+
+function ATSW_NativeIncrement_OnClick()
+	if not ATSWNativeInputBox then return; end
+	local val = ATSWNativeInputBox:GetNumber() or 1;
+	if val < 200 then
+		ATSWNativeInputBox:SetNumber(val + 1);
+	end
+	ATSWNativeInputBox:ClearFocus();
+end
+
+function ATSW_NativeDecrement_OnClick()
+	if not ATSWNativeInputBox then return; end
+	local val = ATSWNativeInputBox:GetNumber() or 1;
+	if val > 1 then
+		ATSWNativeInputBox:SetNumber(val - 1);
+	end
+	ATSWNativeInputBox:ClearFocus();
+end
+
+function ATSW_NativeQueueSelected()
+	ATSW_SyncSelectedRecipeFromNative();
+	if not atsw_selectedRecipeID or not atsw_tradeskillByRecipeID[atsw_selectedRecipeID] then return; end
+	local qty = (ATSWNativeInputBox and ATSWNativeInputBox:GetNumber()) or 1;
+	if qty < 1 then qty = 1; end
+	if ATSWNativeInputBox then ATSWNativeInputBox:ClearFocus(); end
+	ATSW_AddJob(atsw_selectedRecipeID, qty);
+	ATSW_UpdateAllUIs();
+end
+
+function ATSW_NativeQueueAll()
+	ATSW_SyncSelectedRecipeFromNative();
+	if not atsw_selectedRecipeID or not atsw_tradeskillByRecipeID[atsw_selectedRecipeID] then return; end
+	local possible = ATSW_GetNumItemsPossible(atsw_selectedRecipeID);
+	if possible and possible > 0 then
+		if possible >= 99 and ATSW_CheckIfCreatedOnlyWithVendorStuff(atsw_selectedRecipeID) then
+			local boxQty = (ATSWNativeInputBox and ATSWNativeInputBox:GetNumber()) or 1;
+			possible = (boxQty > 1) and boxQty or 10;
+		end
+		ATSW_AddJob(atsw_selectedRecipeID, possible);
+		ATSW_UpdateAllUIs();
+	end
+end
+
+function ATSW_NativeToggleReagents()
+	ATSW_ToggleReagentFrame();
+	if ATSWReagentFrame and ATSWReagentFrame:IsVisible() and ProfessionsFrame and ProfessionsFrame:IsVisible() then
+		ATSWReagentFrame:ClearAllPoints();
+		ATSWReagentFrame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 6, 0);
+	end
+end
+
+function ATSW_ShowEmbedded()
+	ATSW_EnsureSavedVariables();
+	ATSW_HookProfessionsFrame();
+	if not ProfessionsFrame or not ProfessionsFrame.CraftingPage then
+		ATSW_ShowWindow();
+		return;
+	end
+	if ATSWFrame and ATSWFrame:IsVisible() then
+		ATSWFrame:Hide();
+	end
+
+	local playerName = UnitName("player") or "Player";
+	ATSW_GetSelectedSkill();
+	if not atsw_orderby[playerName] then atsw_orderby[playerName] = {}; end
+	if not atsw_orderby[playerName][atsw_selectedskill] then
+		atsw_orderby[playerName][atsw_selectedskill] = "nothing";
+	end
+	atsw_displayedgroup = atsw_selectedskill;
+
+	if ATSWNativePanel then
+		if ProfessionsFrame.GetScale then
+			ATSWNativePanel:SetScale(ProfessionsFrame:GetScale() or 1);
+		end
+		ATSWNativePanel:ClearAllPoints();
+		ATSWNativePanel:SetPoint("TOPLEFT", ProfessionsFrame, "BOTTOMLEFT", 0, 2);
+		ATSWNativePanel:SetPoint("TOPRIGHT", ProfessionsFrame, "BOTTOMRIGHT", 0, 2);
+		ATSWNativePanel:Show();
+	end
+	ATSWCheckerFrame:Show();
+
+	ATSW_RebuildRecipeItemMap();
+	ATSW_CreateTradeSkillList();
+	ATSW_RestoreQueue();
+	ATSW_ResetPossibleItemCounts();
+	ATSWInv_UpdateItemList();
+	ATSW_SyncSelectedRecipeFromNative();
+	ATSW_UpdateAllUIs();
+end
+
+function ATSW_HideEmbedded()
+	if ATSW_IsEmbeddedVisible() then
+		ATSW_SaveQueue(false);
+	end
+	if ATSWNativePanel then
+		ATSWNativePanel:Hide();
+	end
+	if atsw_native_badge_frame then
+		atsw_native_badge_frame:Hide();
+	end
+	ATSW_HideAllNativeRowOverlays();
+	if atsw_native_overlay_container then
+		atsw_native_overlay_container:Hide();
+	end
+	if not (ATSWFrame and ATSWFrame:IsVisible()) then
+		ATSWCheckerFrame:Hide();
+		ATSWReagentFrame:Hide();
+	end
+end
+
+function ATSW_OpenActiveUI()
+	if atsw_embeddedmode ~= false and ProfessionsFrame and ProfessionsFrame.CraftingPage then
+		ATSW_ShowEmbedded();
+	else
+		ATSW_ShowWindow();
+	end
+end
+
+function ATSW_OnNativeCraftingPageShow()
+	if atsw_embeddedmode == false then return; end
+	if ATSW_API.IsTradeSkillReady() and ATSW_GetTradeSkillLine() ~= "" then
+		ATSW_ShowEmbedded();
+	else
+		atsw_pending_tradeskill_open = true;
+	end
+end
+
+function ATSW_OnNativeCraftingPageHide()
+	ATSW_HideEmbedded();
+end
+
+function ATSW_HookProfessionsFrame()
+	if atsw_professions_hooked or not ProfessionsFrame or not ProfessionsFrame.CraftingPage then
+		return;
+	end
+	atsw_professions_hooked = true;
+	local page = ProfessionsFrame.CraftingPage;
+
+	if page.SchematicForm and not atsw_native_badge_frame then
+		atsw_native_badge_frame = CreateFrame("Frame", "ATSWNativeBadgeFrame", UIParent);
+		atsw_native_badge_frame:SetSize(220, 18);
+		atsw_native_badge_frame:SetFrameStrata("HIGH");
+		atsw_native_badge_frame:EnableMouse(false);
+		atsw_native_badge_frame:SetPoint("TOPRIGHT", page.SchematicForm, "TOPRIGHT", -18, -10);
+		atsw_native_badge_frame:Hide();
+
+		atsw_native_schematic_badge = atsw_native_badge_frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall");
+		atsw_native_schematic_badge:SetAllPoints(atsw_native_badge_frame);
+		atsw_native_schematic_badge:SetJustifyH("RIGHT");
+	end
+
+	page:HookScript("OnShow", ATSW_OnNativeCraftingPageShow);
+	page:HookScript("OnHide", ATSW_OnNativeCraftingPageHide);
+	ProfessionsFrame:HookScript("OnHide", ATSW_OnNativeCraftingPageHide);
+
+	if page.RecipeList and page.RecipeList.ScrollBox and page.RecipeList.ScrollBox.Update then
+		hooksecurefunc(page.RecipeList.ScrollBox, "Update", ATSW_UpdateNativeRecipeListCounts);
+	end
+	if page.SelectRecipe then
+		hooksecurefunc(page, "SelectRecipe", function()
+			ATSW_SyncSelectedRecipeFromNative();
+			ATSW_UpdateEmbeddedUI();
+		end);
+	end
+	if page.SchematicForm and page.SchematicForm.Init then
+		hooksecurefunc(page.SchematicForm, "Init", function()
+			ATSW_SyncSelectedRecipeFromNative();
+			ATSW_UpdateEmbeddedUI();
+		end);
+	end
+end
+
 function ATSW_HideWindow()
 	ATSW_SaveQueue(false);
 	atsw_processing = false;
-	ATSWQueueStartStopButton:Enable();
-	ATSWQueueDeleteButton:Enable();
+	ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
 	ATSWFrame:Hide();
+	ATSW_HideEmbedded();
 end
 
 function ATSW_GetSelectedSkill()
@@ -438,21 +1011,38 @@ function ATSW_CheckForRescan()
 			ATSW_RebuildRecipeItemMap();
 			ATSW_CreateTradeSkillList();
 			ATSW_NoteNecessaryItemsForQueue();
+			ATSW_UpdateEmbeddedUI();
 		end
 	end
 end
 
 function ATSW_OnHide()
-	ATSWCheckerFrame:Hide();
-	ATSWReagentFrame:Hide();
+	if not ATSW_IsEmbeddedVisible() then
+		ATSWCheckerFrame:Hide();
+		ATSWReagentFrame:Hide();
+		atsw_displayedgroup = "";
+		atsw_selectedskill = "";
+	end
 	if ATSWCSFrame then ATSWCSFrame:Hide(); end
 	if ATSWDropDownMenuFrame then ATSWDropDownMenuFrame:Hide(); end
-	atsw_displayedgroup = "";
-	atsw_selectedskill = "";
 end
 
 function ATSW_Command(cmd)
 	if cmd == "show" then
+		ATSW_GetSelectedSkill();
+		ATSW_ShowWindow();
+	elseif cmd == "embedded" then
+		atsw_embeddedmode = true;
+		ATSW_DisplayMessage("ATSW: Embedded native crafting pane mode enabled.");
+		if ProfessionsFrame and ProfessionsFrame:IsShown() then
+			ATSW_ShowEmbedded();
+		elseif ATSWFrame and ATSWFrame:IsVisible() then
+			ATSWFrame:Hide();
+		end
+	elseif cmd == "window" then
+		atsw_embeddedmode = false;
+		ATSW_DisplayMessage("ATSW: Standalone ATSW window mode enabled.");
+		ATSW_HideEmbedded();
 		ATSW_GetSelectedSkill();
 		ATSW_ShowWindow();
 	elseif cmd == "disable" then
@@ -467,7 +1057,7 @@ function ATSW_Command(cmd)
 		ATSW_DisplayMessage(ATSW_QUEUESDELETED);
 	else
 		ATSW_GetSelectedSkill();
-		ATSW_ShowWindow();
+		ATSW_OpenActiveUI();
 	end
 end
 
@@ -495,11 +1085,14 @@ end
 
 function ATSW_CheckForTradeSkillWindow(self, elapsed)
 	if not elapsed then return; end
-	if ATSWFrame:IsVisible() then
+	if ATSW_IsEmbeddedVisible() and (not ProfessionsFrame or not ProfessionsFrame:IsVisible()) then
+		ATSW_HideEmbedded();
+	end
+	if ATSW_IsAnyUIVisible() then
 		if atsw_updatedelay > 0 then
 			atsw_updatedelay = atsw_updatedelay - elapsed;
 			if atsw_updatedelay <= 0 then
-				ATSWFrame_Update();
+				ATSW_UpdateAllUIs();
 				atsw_updatedelay = 0;
 			end
 		end
@@ -515,14 +1108,9 @@ function ATSW_CheckForTradeSkillWindow(self, elapsed)
 				atsw_processingtimeout = atsw_processingtimeout - elapsed;
 			else
 				atsw_processingtimeout = 0;
-				ATSWQueueStartStopButton:Enable();
-				ATSWQueueDeleteButton:Enable();
-				ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
 				atsw_processing = false;
-				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_STOP");
-				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
-				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_START");
-				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_INTERRUPTED");
+				ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+				ATSW_UnregisterCastEvents();
 			end
 		end
 		if atsw_retry == true then
@@ -555,12 +1143,13 @@ function ATSW_IsCurrentlyEnabled()
 end
 
 function ATSW_OpenTradeSkillWindow()
+	ATSW_HookProfessionsFrame();
 	ATSW_GetSelectedSkill();
 	if ATSW_IsEnabled() then
 		local _, build = GetBuildInfo();
 		local locale = GetLocale();
 		if atsw_prescanned[atsw_selectedskill] == (build .. locale) and not IsAltKeyDown() then
-			ATSW_ShowWindow();
+			ATSW_OpenActiveUI();
 		else
 			ATSW_InitSlowScan();
 		end
@@ -574,9 +1163,13 @@ function ATSWFrame_OnEvent(self, event, ...)
 		local addonName = ...;
 		if addonName == "AdvancedTradeSkillWindow" then
 			ATSW_EnsureSavedVariables();
+			ATSW_HookProfessionsFrame();
+		elseif addonName == "Blizzard_Professions" then
+			ATSW_HookProfessionsFrame();
 		end
 		return;
 	elseif event == "TRADE_SKILL_SHOW" then
+		ATSW_HookProfessionsFrame();
 		if not ATSW_API.IsTradeSkillReady() or ATSW_GetTradeSkillLine() == "" then
 			atsw_pending_tradeskill_open = true;
 			return;
@@ -618,7 +1211,7 @@ function ATSWFrame_OnEvent(self, event, ...)
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		ATSWAuction_HideShoppingList();
 	elseif event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED" then
-		if ATSWFrame:IsVisible() then
+		if ATSW_IsAnyUIVisible() then
 			if atsw_processing == true then
 				if #atsw_queue == 0 then
 					atsw_processingtimeout = -1;
@@ -633,6 +1226,9 @@ function ATSWFrame_OnEvent(self, event, ...)
 		if ATSW_GetTradeSkillSelectionIndex() > 0 and ATSWFrame:IsVisible() then
 			ATSWFrame_SetSelection(ATSW_GetTradeSkillSelectionIndex());
 		end
+		if ATSW_IsEmbeddedVisible() then
+			ATSW_UpdateEmbeddedUI();
+		end
 	end
 
 	if event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "TRADE_SKILL_DETAILS_UPDATE" then
@@ -641,7 +1237,21 @@ function ATSWFrame_OnEvent(self, event, ...)
 			ATSW_OpenTradeSkillWindow();
 			return;
 		end
-		if not ATSWFrame:IsVisible() then
+		if not ATSW_IsAnyUIVisible() then
+			return;
+		end
+		if event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+			ATSW_CheckForRescan();
+		end
+		if ATSW_IsEmbeddedVisible() then
+			if atsw_scans < 2 or #atsw_tradeskilllist == 0 then
+				atsw_scans = atsw_scans + 1;
+				ATSW_RebuildRecipeItemMap();
+				ATSW_CreateTradeSkillList();
+				ATSW_ResetPossibleItemCounts();
+			end
+			ATSW_SyncSelectedRecipeFromNative();
+			ATSW_UpdateEmbeddedUI();
 			return;
 		end
 		if atsw_scans < 2 or #atsw_tradeskilllist == 0 then
@@ -676,7 +1286,12 @@ function ATSWFrame_OnEvent(self, event, ...)
 		return;
 	end
 
-	if not ATSWFrame:IsVisible() then
+	if event == "PLAYER_LOGOUT" then
+		ATSW_SaveQueue(false);
+		return;
+	end
+
+	if not ATSW_IsAnyUIVisible() and not atsw_processing then
 		return;
 	end
 
@@ -699,15 +1314,22 @@ function ATSWFrame_OnEvent(self, event, ...)
 		ATSW_RebuildRecipeItemMap();
 		ATSW_CreateTradeSkillList();
 		ATSW_CreateSkillListing();
-		if ATSWFrame:IsVisible() then ATSWFrame_Update(); end
+		ATSW_UpdateAllUIs();
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		atsw_incombat = false;
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		atsw_incombat = true;
-	elseif event == "PLAYER_LOGOUT" then
-		ATSW_SaveQueue(false);
+	elseif event == "ADDON_ACTION_FAILED" then
+		if atsw_working or atsw_processing then
+			atsw_working = false;
+			atsw_retry = false;
+			atsw_processnext = false;
+			atsw_processing = false;
+			ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+			ATSW_UnregisterCastEvents();
+		end
 	elseif event == "UI_ERROR_MESSAGE" then
-		if ATSWFrame:IsVisible() then
+		if ATSW_IsAnyUIVisible() or atsw_processing then
 			local _, msg = ...;
 			if msg then
 				if msg == ERR_INV_FULL or msg == INVENTORY_FULL then
@@ -1383,23 +2005,51 @@ function ATSWFrame_UpdateQueue()
 	end
 
 	ATSW_FauxScrollFrame_Update(ATSWQueueScrollFrame, jobs, 4, 22);
+
+	if ATSWNativePanel then
+		local nativeOffset = ATSW_FauxScrollFrame_GetOffset(ATSWNativeQueueScrollFrame);
+		for i = 1, 4, 1 do
+			local jobindex = i + nativeOffset;
+			local row = _G["ATSWNativeQueueItem" .. i];
+			local rowCount = _G["ATSWNativeQueueItem" .. i .. "CountText"];
+			local rowName = _G["ATSWNativeQueueItem" .. i .. "NameText"];
+			local rowDel = _G["ATSWNativeQueueItem" .. i .. "DeleteButton"];
+			if row and atsw_queue[jobindex] then
+				local job = atsw_queue[jobindex];
+				if rowCount then rowCount:SetText(job.count .. "x"); end
+				if rowName then
+					local possible = ATSW_GetNumItemsPossibleWithInventory(job.recipeID or job.name);
+					local statusTag = possible >= job.count and " |cff59f273(Ready)|r" or " |cffffc840(Craft/Gather)|r";
+					rowName:SetText((job.name or "") .. statusTag);
+				end
+				row.jobindex = jobindex;
+				if rowDel then rowDel.jobindex = jobindex; end
+				row:Show();
+			elseif row then
+				row:Hide();
+			end
+		end
+		if ATSWNativeQueueScrollFrame then
+			ATSW_FauxScrollFrame_Update(ATSWNativeQueueScrollFrame, jobs, 4, 21);
+		end
+		ATSW_UpdateEmbeddedUI();
+	end
 end
 
 atsw_preventupdate = false;
 
 function ATSW_DeleteQueue()
 	atsw_queue = {};
+	atsw_processing = false;
 	ATSW_ResetPossibleItemCounts();
 	ATSWInv_UpdateQueuedItemList();
 	ATSWFrame_UpdateQueue();
 	ATSWFrame_Update();
-	ATSWQueueStartStopButton:Enable();
-	ATSWQueueDeleteButton:Enable();
-	ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
+	ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
 end
 
 function ATSW_SaveQueue(delete)
-	if ATSWFrame:IsVisible() then
+	if ATSW_IsAnyUIVisible() and atsw_displayedgroup and atsw_displayedgroup ~= "" then
 		ATSW_NoteNecessaryItemsForQueue();
 		local playerName = UnitName("player");
 		if atsw_savedqueue[playerName] == nil then
@@ -1417,7 +2067,7 @@ function ATSW_SaveQueue(delete)
 end
 
 function ATSW_RestoreQueue()
-	if ATSWFrame:IsVisible() then
+	if ATSW_IsAnyUIVisible() then
 		local playerName = UnitName("player");
 		if atsw_savedqueue[playerName] ~= nil and atsw_savedqueue[playerName][atsw_selectedskill] ~= nil then
 			atsw_queue = atsw_savedqueue[playerName][atsw_displayedgroup];
@@ -1437,6 +2087,12 @@ function ATSW_DeleteJob(jobindex)
 		local offset = ATSW_FauxScrollFrame_GetOffset(ATSWQueueScrollFrame);
 		if offset > 0 and offset + 4 > #atsw_queue then
 			ATSW_FauxScrollFrame_SetOffset(ATSWQueueScrollFrame, offset - 1);
+		end
+		if ATSWNativeQueueScrollFrame then
+			local nOffset = ATSW_FauxScrollFrame_GetOffset(ATSWNativeQueueScrollFrame);
+			if nOffset > 0 and nOffset + 4 > #atsw_queue then
+				ATSW_FauxScrollFrame_SetOffset(ATSWNativeQueueScrollFrame, nOffset - 1);
+			end
 		end
 		if atsw_preventupdate == false then
 			ATSW_ResetPossibleItemCounts();
@@ -1554,18 +2210,23 @@ end
 
 function ATSW_StartStopProcessing()
 	if atsw_processing == true then
-		ATSW_AddJobFirst(atsw_processingrecipeID or atsw_processingname, 1);
 		atsw_processing = false;
-		ATSWQueueStartStopButton:Enable();
-		ATSWQueueDeleteButton:Enable();
-		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
+		atsw_working = false;
+		atsw_retry = false;
+		atsw_processnext = false;
+		ATSW_UnregisterCastEvents();
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
 	else
 		if #atsw_queue == 0 then return; end
+		if InCombatLockdown and InCombatLockdown() then
+			ATSW_DisplayMessage("ATSW: Cannot process crafting queue while in combat.");
+			return;
+		end
 		atsw_processing = true;
-		ATSWQueueStartStopButton:Disable();
-		ATSWQueueDeleteButton:Disable();
-		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
 		ATSW_StartProcessing();
+		if atsw_processing then
+			ATSW_SafeSetQueueButtons(true, ATSW_STOPQUEUE);
+		end
 	end
 end
 
@@ -1586,10 +2247,10 @@ atsw_lastremovedrecipeID = nil;
 function ATSW_StartProcessing()
 	atsw_retries = 0;
 	atsw_retry = false;
-	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player");
-	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_START", "player");
-	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player");
-	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player");
+	ATSW_SafeRegisterUnitEvent(ATSWFrame, "UNIT_SPELLCAST_STOP", "player");
+	ATSW_SafeRegisterUnitEvent(ATSWFrame, "UNIT_SPELLCAST_START", "player");
+	ATSW_SafeRegisterUnitEvent(ATSWFrame, "UNIT_SPELLCAST_CHANNEL_STOP", "player");
+	ATSW_SafeRegisterUnitEvent(ATSWFrame, "UNIT_SPELLCAST_INTERRUPTED", "player");
 	ATSW_ProcessNextQueueItem(true);
 end
 
@@ -1598,9 +2259,7 @@ function ATSW_ProcessNextQueueItem(directClick)
 		if directClick ~= nil and directClick == true then
 			ATSW_ProcessIt();
 		else
-			ATSWQueueStartStopButton:Enable();
-			ATSWQueueDeleteButton:Enable();
-			ATSWQueueStartStopButton:SetText(ATSW_CONTINUEQUEUE);
+			ATSW_SafeSetQueueButtons(true, ATSW_CONTINUEQUEUE);
 		end
 	else
 		atsw_processingtimeout = 5;
@@ -1610,7 +2269,20 @@ end
 function ATSW_ProcessIt()
 	local job = atsw_queue[1];
 	if not job then return; end
+	if InCombatLockdown and InCombatLockdown() then
+		ATSW_DisplayMessage("ATSW: Cannot craft items while in combat.");
+		atsw_processing = false;
+		ATSW_UnregisterCastEvents();
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+		return;
+	end
 	local recipeID = job.recipeID or ATSW_GetTradeSkillID(job.name);
+	if not recipeID or type(recipeID) ~= "number" or recipeID <= 0 then
+		atsw_processing = false;
+		ATSW_UnregisterCastEvents();
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+		return;
+	end
 	atsw_processingname = job.name;
 	atsw_processingrecipeID = recipeID;
 	atsw_working = true;
@@ -1618,7 +2290,14 @@ function ATSW_ProcessIt()
 	atsw_retry = true;
 	atsw_processnext = false;
 	atsw_retrydelay = 0;
-	ATSW_API.CraftRecipe(recipeID, job.count);
+	local started = ATSW_API.CraftRecipe(recipeID, job.count);
+	if not started then
+		atsw_working = false;
+		atsw_retry = false;
+		atsw_processing = false;
+		ATSW_UnregisterCastEvents();
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+	end
 end
 
 function ATSW_SpellcastStop()
@@ -1632,15 +2311,14 @@ function ATSW_SpellcastStop()
 	if atsw_processing == true then
 		if atsw_queue[1] ~= nil and atsw_queue[1].recipeID ~= atsw_processingrecipeID and atsw_queue[1].name ~= atsw_processingname then
 			atsw_processnext = true;
+		elseif #atsw_queue == 0 then
+			atsw_processing = false;
+			ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+			ATSW_UnregisterCastEvents();
 		end
 	else
-		ATSWQueueStartStopButton:Enable();
-		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
-		ATSWQueueDeleteButton:Enable();
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_STOP");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_START");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_INTERRUPTED");
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+		ATSW_UnregisterCastEvents();
 	end
 end
 
@@ -1651,15 +2329,10 @@ function ATSW_SpellcastInterrupted()
 			ATSW_AddJobFirst(atsw_lastremovedrecipeID or atsw_lastremoved, 1);
 		end
 		ATSWFrame_UpdateQueue();
-		ATSWQueueStartStopButton:Enable();
-		ATSWQueueDeleteButton:Enable();
-		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
 		atsw_processing = false;
 		atsw_interrupted = true;
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_STOP");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_START");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
-		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_INTERRUPTED");
+		ATSW_SafeSetQueueButtons(true, ATSW_STARTQUEUE);
+		ATSW_UnregisterCastEvents();
 	end
 end
 
@@ -1992,24 +2665,26 @@ function ATSW_GetNumItemsPossibleNoCache(recipeOrName, writeCache)
 	if not entry then return 0; end
 	local recipeID = entry.recipeID;
 
-	local atsw_considermerchants_backup = atsw_considermerchants;
-	if atsw_considermerchants == true and ATSW_CheckIfCreatedOnlyWithVendorStuff(recipeID) == true then
-		atsw_considermerchants = false;
-	end
-	for i = 1, 500, 1 do
+	local maxCheck = 99;
+	for i = 1, maxCheck, 1 do
 		atsw_temporaryitemlist = {};
 		if ATSW_CheckIfPossible(recipeID, i) == false then
 			atsw_temporaryitemlist = {};
 			if writeCache == true then atsw_tradeskillcounter[recipeID] = (i - 1); end
-			atsw_considermerchants = atsw_considermerchants_backup;
 			return (i - 1);
 		end
 	end
-	atsw_considermerchants = atsw_considermerchants_backup;
-	return 0;
+	atsw_temporaryitemlist = {};
+	if writeCache == true then atsw_tradeskillcounter[recipeID] = maxCheck; end
+	return maxCheck;
 end
 
 function ATSW_GetNumItemsPossibleWithInventory(recipeOrName)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	local key = entry and entry.recipeID or recipeOrName;
+	if key and atsw_tradeskillinvcounter[key] then
+		return atsw_tradeskillinvcounter[key];
+	end
 	local atsw_considerbank_backup = atsw_considerbank;
 	local atsw_consideralts_backup = atsw_consideralts;
 	local atsw_considermerchants_backup = atsw_considermerchants;
@@ -2020,6 +2695,9 @@ function ATSW_GetNumItemsPossibleWithInventory(recipeOrName)
 	atsw_considerbank = atsw_considerbank_backup;
 	atsw_consideralts = atsw_consideralts_backup;
 	atsw_considermerchants = atsw_considermerchants_backup;
+	if key then
+		atsw_tradeskillinvcounter[key] = count;
+	end
 	return count;
 end
 
@@ -2033,6 +2711,7 @@ end
 
 function ATSW_ResetPossibleItemCounts()
 	atsw_tradeskillcounter = {};
+	atsw_tradeskillinvcounter = {};
 end
 
 function ATSW_AddJob(recipeOrName, count)
@@ -2489,7 +3168,9 @@ function ATSW_ToggleOptionsFrame()
 		ATSWOFUnifiedCounterButton:SetChecked(atsw_multicount == true);
 		ATSWOFSeparateCounterButton:SetChecked(atsw_multicount ~= true);
 		ATSWOFIncludeBankButton:SetChecked(atsw_considerbank == true);
-		ATSWOFIncludeAltsButton:SetChecked(atsw_consideralts == true);
+		if ATSWOFIncludeAltsButton then
+			ATSWOFIncludeAltsButton:SetChecked(atsw_consideralts == true);
+		end
 		ATSWOFIncludeMerchantsButton:SetChecked(atsw_considermerchants == true);
 		ATSWOFAutoBuyButton:SetChecked(atsw_autobuy == true);
 		ATSWOFTooltipButton:SetChecked(atsw_recipetooltip == true);
@@ -2670,6 +3351,7 @@ function ATSWInv_UpdateItemList()
 		end
 	end
 	if ATSWFrame:IsVisible() then ATSWFrame_Update(); end
+	if ATSW_IsEmbeddedVisible() then ATSW_UpdateEmbeddedUI(); end
 end
 
 function ATSWInv_GetItemCount(itemname, itemID)
@@ -3094,7 +3776,7 @@ function ATSWMerchant_GetItemName(slot)
 end
 
 function ATSWMerchant_CheckIfAvailable(itemname, itemID)
-	if itemID and atsw_merchantlist_ids[itemID] then
+	if itemID and (atsw_merchantlist_ids[itemID] or (atsw_default_merchant_ids and atsw_default_merchant_ids[itemID])) then
 		return true;
 	end
 	if itemname and atsw_merchantlist[itemname] then
@@ -3356,7 +4038,7 @@ function ATSW_FinalizeSlowScan()
 		local locale = GetLocale();
 		atsw_prescanned[atsw_selectedskill] = build .. locale;
 	end
-	ATSW_ShowWindow();
+	ATSW_OpenActiveUI();
 end
 
 function ATSW_AbortSlowScan()

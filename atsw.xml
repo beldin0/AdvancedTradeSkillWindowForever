@@ -586,7 +586,7 @@
 		</Scripts>
 	</Button>
 
-	<Frame name="ATSWCheckerFrame" frameStrata="LOW" enableMouse="false" hidden="true">
+	<Frame name="ATSWCheckerFrame" frameStrata="LOW" enableMouse="false" parent="UIParent" hidden="true">
 		<Scripts>
 			<OnUpdate>
 				ATSW_CheckForTradeSkillWindow(self, elapsed);
@@ -1062,7 +1062,7 @@
 				<Anchors><Anchor point="LEFT" relativeTo="ATSWReagent7" relativePoint="RIGHT"/></Anchors>
 			</Button>
 
-			<Button name="ATSWCreateButton" inherits="UIPanelButtonTemplate" text="CREATE">
+			<Button name="ATSWCreateButton" inherits="UIPanelButtonTemplate" registerForClicks="LeftButtonUp" text="CREATE">
 				<Size><AbsDimension x="80" y="22"/></Size>
 				<Anchors><Anchor point="CENTER" relativeTo="ATSWFrame" relativePoint="TOPLEFT"><Offset><AbsDimension x="626" y="-348"/></Offset></Anchor></Anchors>
 				<Scripts>
@@ -1092,7 +1092,7 @@
 					</OnClick>
 				</Scripts>
 			</Button>
-			<Button name="ATSWCreateAllButton" inherits="UIPanelButtonTemplate" text="CREATE_ALL">
+			<Button name="ATSWCreateAllButton" inherits="UIPanelButtonTemplate" registerForClicks="LeftButtonUp" text="CREATE_ALL">
 				<Size><AbsDimension x="76" y="22"/></Size>
 				<Anchors><Anchor point="RIGHT" relativeTo="ATSWCreateButton" relativePoint="LEFT"><Offset><AbsDimension x="-82" y="0"/></Offset></Anchor></Anchors>
 				<Scripts>
@@ -1235,22 +1235,12 @@
 				</Scripts>
 			</ScrollFrame>
 
-			<Button name="ATSWQueueStartStopButton" inherits="UIPanelButtonTemplate" text="ATSW_STARTQUEUE">
+			<Button name="ATSWQueueStartStopButton" inherits="UIPanelButtonTemplate" registerForClicks="LeftButtonUp" text="ATSW_STARTQUEUE">
 				<Size><AbsDimension x="150" y="22"/></Size>
 				<Anchors><Anchor point="CENTER" relativeTo="ATSWFrame" relativePoint="TOPLEFT"><Offset><AbsDimension x="430" y="-480"/></Offset></Anchor></Anchors>
 				<Scripts>
 					<OnClick>
-						if self:GetText() == ATSW_CONTINUEQUEUE then
-							ATSWQueueStartStopButton:Disable();
-							ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
-							if #atsw_queue > 0 then
-								ATSW_ProcessIt();
-							else
-								ATSW_StartStopProcessing();
-							end
-						else
-							ATSW_StartStopProcessing();
-						end
+						ATSW_StartOrContinueProcessing();
 					</OnClick>
 				</Scripts>
 			</Button>
@@ -1573,33 +1563,15 @@
 
 			<CheckButton name="ATSWOFIncludeBankButton">
 				<Size><AbsDimension x="20" y="20"/></Size>
+				<HitRectInsets><AbsInset left="0" right="-280" top="-2" bottom="-2"/></HitRectInsets>
 				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="40" y="-100"/></Offset></Anchor></Anchors>
-				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFIBText" inherits="GameFontHighlightSmall" text="ATSWOFIB_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="0" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFIBText" inherits="GameFontHighlightSmall" text="ATSWOFIB_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
 				<Scripts>
 					<OnClick>
 						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
 						atsw_considerbank = self:GetChecked() and true or false;
 						ATSW_ResetPossibleItemCounts();
-						ATSWFrame_Update();
-					</OnClick>
-				</Scripts>
-				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
-				<PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
-				<HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
-				<CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
-				<DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
-			</CheckButton>
-
-			<CheckButton name="ATSWOFIncludeAltsButton">
-				<Size><AbsDimension x="20" y="20"/></Size>
-				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="40" y="-130"/></Offset></Anchor></Anchors>
-				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFIAText" inherits="GameFontHighlightSmall" text="ATSWOFIA_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="0" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
-				<Scripts>
-					<OnClick>
-						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
-						atsw_consideralts = self:GetChecked() and true or false;
-						ATSW_ResetPossibleItemCounts();
-						ATSWFrame_Update();
+						ATSW_UpdateAllUIs();
 					</OnClick>
 				</Scripts>
 				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
@@ -1611,14 +1583,15 @@
 
 			<CheckButton name="ATSWOFIncludeMerchantsButton">
 				<Size><AbsDimension x="20" y="20"/></Size>
-				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="40" y="-160"/></Offset></Anchor></Anchors>
-				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFIMText" inherits="GameFontHighlightSmall" text="ATSWOFIM_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="0" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<HitRectInsets><AbsInset left="0" right="-280" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="40" y="-138"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFIMText" inherits="GameFontHighlightSmall" text="ATSWOFIM_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
 				<Scripts>
 					<OnClick>
 						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
 						atsw_considermerchants = self:GetChecked() and true or false;
 						ATSW_ResetPossibleItemCounts();
-						ATSWFrame_Update();
+						ATSW_UpdateAllUIs();
 					</OnClick>
 				</Scripts>
 				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
@@ -1630,14 +1603,15 @@
 
 			<CheckButton name="ATSWOFAutoBuyButton">
 				<Size><AbsDimension x="20" y="20"/></Size>
-				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="60" y="-196"/></Offset></Anchor></Anchors>
-				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFABText" inherits="GameFontHighlightSmall" text="ATSWOFAB_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="0" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<HitRectInsets><AbsInset left="0" right="-280" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="TOPLEFT" relativeTo="ATSWOptionsFrame"><Offset><AbsDimension x="60" y="-180"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString name="ATSWOFABText" inherits="GameFontHighlightSmall" text="ATSWOFAB_TEXT" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="1"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
 				<Scripts>
 					<OnClick>
 						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
 						atsw_autobuy = self:GetChecked() and true or false;
 						ATSW_ResetPossibleItemCounts();
-						ATSWFrame_Update();
+						ATSW_UpdateAllUIs();
 					</OnClick>
 				</Scripts>
 				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
@@ -2133,6 +2107,333 @@
 				});
 				self:SetBackdropColor(0.06, 0.06, 0.08, 0.96);
 				self:SetBackdropBorderColor(0.7, 0.6, 0.35, 1.0);
+			</OnLoad>
+		</Scripts>
+	</Frame>
+
+	<!-- Embedded Native ProfessionsFrame Bar & Crafting Tree Queue Drawer -->
+	<Frame name="ATSWNativeQueueRowTemplate" virtual="true">
+		<Size><AbsDimension x="600" y="20"/></Size>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString name="$parentCountText" inherits="GameFontNormalSmall" justifyH="LEFT">
+					<Size><AbsDimension x="36" y="18"/></Size>
+					<Anchors><Anchor point="LEFT"><Offset><AbsDimension x="0" y="0"/></Offset></Anchor></Anchors>
+					<Color r="1" g="0.82" b="0" a="1"/>
+				</FontString>
+				<FontString name="$parentNameText" inherits="GameFontHighlightSmall" justifyH="LEFT" wordWrap="false">
+					<Size><AbsDimension x="0" y="18"/></Size>
+					<Anchors>
+						<Anchor point="LEFT" relativeTo="$parentCountText" relativePoint="RIGHT"><Offset><AbsDimension x="6" y="0"/></Offset></Anchor>
+						<Anchor point="RIGHT"><Offset><AbsDimension x="-28" y="0"/></Offset></Anchor>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Button name="$parentDeleteButton" inherits="UIPanelButtonTemplate" text="X">
+				<Size><AbsDimension x="20" y="18"/></Size>
+				<Anchors><Anchor point="RIGHT"><Offset><AbsDimension x="-2" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_DeleteJob(self.jobindex);
+					</OnClick>
+				</Scripts>
+			</Button>
+		</Frames>
+	</Frame>
+
+	<Frame name="ATSWNativePanel" inherits="BackdropTemplate" frameStrata="HIGH" toplevel="true" enableMouse="true" parent="UIParent" hidden="true">
+		<Size><AbsDimension x="800" y="66"/></Size>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString name="ATSWNativeStatusText" inherits="GameFontHighlightSmall" justifyH="LEFT" wordWrap="false" text="ATSW Ready">
+					<Size><AbsDimension x="220" y="18"/></Size>
+					<Anchors>
+						<Anchor point="TOPLEFT"><Offset><AbsDimension x="12" y="-11"/></Offset></Anchor>
+					</Anchors>
+				</FontString>
+				<FontString name="ATSWNativeQueueHeaderText" inherits="GameFontNormalSmall" justifyH="LEFT" text="Crafting Queue" hidden="true">
+					<Size><AbsDimension x="300" y="14"/></Size>
+					<Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="12" y="-64"/></Offset></Anchor></Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<!-- Row 1: Right-to-left anchored action buttons so zero overlap happens at any frame width -->
+			<Button name="ATSWNativePopoutButton" inherits="UIPanelButtonTemplate" text="Full UI">
+				<Size><AbsDimension x="56" y="22"/></Size>
+				<Anchors><Anchor point="TOPRIGHT"><Offset><AbsDimension x="-10" y="-8"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_ShowWindow();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeReagentsButton" inherits="UIPanelButtonTemplate" text="ATSW_REAGENTBUTTON">
+				<Size><AbsDimension x="72" y="22"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativePopoutButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_NativeToggleReagents();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeDeleteButton" inherits="UIPanelButtonTemplate" text="Clear">
+				<Size><AbsDimension x="50" y="22"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeReagentsButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_DeleteQueue();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeStartStopButton" inherits="UIPanelButtonTemplate" registerForClicks="LeftButtonUp" text="ATSW_STARTQUEUE">
+				<Size><AbsDimension x="104" y="22"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeDeleteButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_StartOrContinueProcessing();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeQueueAllButton" inherits="UIPanelButtonTemplate" text="ATSW_QUEUEALL">
+				<Size><AbsDimension x="74" y="22"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeStartStopButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_NativeQueueAll();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeQueueButton" inherits="UIPanelButtonTemplate" text="ATSW_QUEUE">
+				<Size><AbsDimension x="58" y="22"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeQueueAllButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_NativeQueueSelected();
+					</OnClick>
+				</Scripts>
+			</Button>
+			<Button name="ATSWNativeIncrementButton">
+				<Size><AbsDimension x="18" y="18"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeQueueButton" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_NativeIncrement_OnClick();
+					</OnClick>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-SpellbookIcon-NextPage-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-SpellbookIcon-NextPage-Down"/>
+				<DisabledTexture file="Interface\Buttons\UI-SpellbookIcon-NextPage-Disabled"/>
+				<HighlightTexture file="Interface\Buttons\UI-Common-MouseHilight" alphaMode="ADD"/>
+			</Button>
+			<EditBox name="ATSWNativeInputBox" letters="3" historyLines="0" numeric="true" autoFocus="false">
+				<Size><AbsDimension x="28" y="18"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeIncrementButton" relativePoint="LEFT"><Offset><AbsDimension x="-2" y="0"/></Offset></Anchor></Anchors>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture name="$parentLeft" file="Interface\Common\Common-Input-Border">
+							<Size><AbsDimension x="8" y="18"/></Size>
+							<Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="-5" y="0"/></Offset></Anchor></Anchors>
+							<TexCoords left="0" right="0.0625" top="0" bottom="0.625"/>
+						</Texture>
+						<Texture name="$parentRight" file="Interface\Common\Common-Input-Border">
+							<Size><AbsDimension x="8" y="18"/></Size>
+							<Anchors><Anchor point="RIGHT"/></Anchors>
+							<TexCoords left="0.9375" right="1.0" top="0" bottom="0.625"/>
+						</Texture>
+						<Texture name="$parentMiddle" file="Interface\Common\Common-Input-Border">
+							<Size><AbsDimension x="10" y="18"/></Size>
+							<Anchors>
+								<Anchor point="LEFT" relativeTo="$parentLeft" relativePoint="RIGHT"/>
+								<Anchor point="RIGHT" relativeTo="$parentRight" relativePoint="LEFT"/>
+							</Anchors>
+							<TexCoords left="0.0625" right="0.9375" top="0" bottom="0.625"/>
+						</Texture>
+					</Layer>
+				</Layers>
+				<Scripts>
+					<OnLoad>
+						self:SetText("1");
+					</OnLoad>
+					<OnEnterPressed>self:ClearFocus();</OnEnterPressed>
+					<OnEscapePressed>self:ClearFocus();</OnEscapePressed>
+					<OnTextChanged>
+						if self:GetText() == "0" then
+							self:SetText("1");
+						end
+					</OnTextChanged>
+					<OnEditFocusLost>self:HighlightText(0, 0);</OnEditFocusLost>
+					<OnEditFocusGained>self:HighlightText();</OnEditFocusGained>
+				</Scripts>
+				<FontString inherits="ChatFontNormal"/>
+			</EditBox>
+			<Button name="ATSWNativeDecrementButton">
+				<Size><AbsDimension x="18" y="18"/></Size>
+				<Anchors><Anchor point="RIGHT" relativeTo="ATSWNativeInputBox" relativePoint="LEFT"><Offset><AbsDimension x="-4" y="0"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnClick>
+						ATSW_NativeDecrement_OnClick();
+					</OnClick>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-SpellbookIcon-PrevPage-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-SpellbookIcon-PrevPage-Down"/>
+				<DisabledTexture file="Interface\Buttons\UI-SpellbookIcon-PrevPage-Disabled"/>
+				<HighlightTexture file="Interface\Buttons\UI-Common-MouseHilight" alphaMode="ADD"/>
+			</Button>
+
+			<!-- Row 2: Clean, spacious, full-label clickable options (no Alts) -->
+			<CheckButton name="ATSWNativeBankCheck">
+				<Size><AbsDimension x="20" y="20"/></Size>
+				<HitRectInsets><AbsInset left="0" right="-88" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="12" y="-36"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString inherits="GameFontHighlightSmall" text="Include Bank" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="0"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<Scripts>
+					<OnClick>
+						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
+						atsw_considerbank = self:GetChecked() and true or false;
+						ATSW_ResetPossibleItemCounts();
+						ATSW_UpdateAllUIs();
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(self, "ANCHOR_TOP");
+						GameTooltip:SetText("Include Bank", 1, 1, 1);
+						GameTooltip:AddLine("Include reagents stored in your Bank and Reagent Bank when calculating craftable counts.", nil, nil, nil, true);
+						GameTooltip:Show();
+					</OnEnter>
+					<OnLeave>GameTooltip:Hide();</OnLeave>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
+				<HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
+				<CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
+				<DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+			</CheckButton>
+			<CheckButton name="ATSWNativeVendorCheck">
+				<Size><AbsDimension x="20" y="20"/></Size>
+				<HitRectInsets><AbsInset left="0" right="-166" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="LEFT" relativeTo="ATSWNativeBankCheck" relativePoint="RIGHT"><Offset><AbsDimension x="96" y="0"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString inherits="GameFontHighlightSmall" text="Include Buyable Components" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="0"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<Scripts>
+					<OnClick>
+						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
+						atsw_considermerchants = self:GetChecked() and true or false;
+						ATSW_ResetPossibleItemCounts();
+						ATSW_UpdateAllUIs();
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(self, "ANCHOR_TOP");
+						GameTooltip:SetText("Include Buyable Components", 1, 1, 1);
+						GameTooltip:AddLine("Include vendor-buyable reagents when displaying craftable items and counts.", nil, nil, nil, true);
+						GameTooltip:Show();
+					</OnEnter>
+					<OnLeave>GameTooltip:Hide();</OnLeave>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
+				<HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
+				<CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
+				<DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+			</CheckButton>
+			<CheckButton name="ATSWNativeSeparateCheck">
+				<Size><AbsDimension x="20" y="20"/></Size>
+				<HitRectInsets><AbsInset left="0" right="-104" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="LEFT" relativeTo="ATSWNativeVendorCheck" relativePoint="RIGHT"><Offset><AbsDimension x="174" y="0"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString inherits="GameFontHighlightSmall" text="Show Bags/Total" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="0"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<Scripts>
+					<OnClick>
+						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
+						atsw_multicount = not (self:GetChecked() and true or false);
+						ATSW_UpdateAllUIs();
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(self, "ANCHOR_TOP");
+						GameTooltip:SetText("Show Bags/Total", 1, 1, 1);
+						GameTooltip:AddLine("Checked: show [Bags/Total]. Unchecked: show single [Total] count.", nil, nil, nil, true);
+						GameTooltip:Show();
+					</OnEnter>
+					<OnLeave>GameTooltip:Hide();</OnLeave>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
+				<HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
+				<CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
+				<DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+			</CheckButton>
+			<CheckButton name="ATSWNativeOnlyCraftableCheck">
+				<Size><AbsDimension x="20" y="20"/></Size>
+				<HitRectInsets><AbsInset left="0" right="-96" top="-2" bottom="-2"/></HitRectInsets>
+				<Anchors><Anchor point="LEFT" relativeTo="ATSWNativeSeparateCheck" relativePoint="RIGHT"><Offset><AbsDimension x="112" y="0"/></Offset></Anchor></Anchors>
+				<Layers><Layer level="ARTWORK"><FontString inherits="GameFontHighlightSmall" text="Craftable Only" justifyH="LEFT"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"><Offset><AbsDimension x="2" y="0"/></Offset></Anchor></Anchors></FontString></Layer></Layers>
+				<Scripts>
+					<OnClick>
+						ATSW_PlaySound(SOUNDKIT and (self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF));
+						atsw_native_onlycraftable = self:GetChecked() and true or false;
+						ATSW_UpdateAllUIs();
+					</OnClick>
+					<OnEnter>
+						GameTooltip:SetOwner(self, "ANCHOR_TOP");
+						GameTooltip:SetText("Craftable Only", 1, 1, 1);
+						GameTooltip:AddLine("Highlight recipes craftable using your selected options (Bags, Tree, Bank, Buyable) and fade uncraftable recipes.", nil, nil, nil, true);
+						GameTooltip:Show();
+					</OnEnter>
+					<OnLeave>GameTooltip:Hide();</OnLeave>
+				</Scripts>
+				<NormalTexture file="Interface\Buttons\UI-CheckBox-Up"/>
+				<PushedTexture file="Interface\Buttons\UI-CheckBox-Down"/>
+				<HighlightTexture file="Interface\Buttons\UI-CheckBox-Highlight" alphaMode="ADD"/>
+				<CheckedTexture file="Interface\Buttons\UI-CheckBox-Check"/>
+				<DisabledCheckedTexture file="Interface\Buttons\UI-CheckBox-Check-Disabled"/>
+			</CheckButton>
+
+			<!-- Row 3+: Scrollable Crafting Queue Drawer (shown when queue is non-empty) -->
+			<Frame name="ATSWNativeQueueItem1" inherits="ATSWNativeQueueRowTemplate" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT"><Offset><AbsDimension x="16" y="-80"/></Offset></Anchor>
+					<Anchor point="RIGHT" relativeTo="ATSWNativePanel" relativePoint="RIGHT"><Offset><AbsDimension x="-42" y="0"/></Offset></Anchor>
+				</Anchors>
+			</Frame>
+			<Frame name="ATSWNativeQueueItem2" inherits="ATSWNativeQueueRowTemplate" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="ATSWNativeQueueItem1" relativePoint="BOTTOMLEFT"><Offset><AbsDimension x="0" y="-1"/></Offset></Anchor>
+					<Anchor point="RIGHT" relativeTo="ATSWNativePanel" relativePoint="RIGHT"><Offset><AbsDimension x="-42" y="0"/></Offset></Anchor>
+				</Anchors>
+			</Frame>
+			<Frame name="ATSWNativeQueueItem3" inherits="ATSWNativeQueueRowTemplate" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="ATSWNativeQueueItem2" relativePoint="BOTTOMLEFT"><Offset><AbsDimension x="0" y="-1"/></Offset></Anchor>
+					<Anchor point="RIGHT" relativeTo="ATSWNativePanel" relativePoint="RIGHT"><Offset><AbsDimension x="-42" y="0"/></Offset></Anchor>
+				</Anchors>
+			</Frame>
+			<Frame name="ATSWNativeQueueItem4" inherits="ATSWNativeQueueRowTemplate" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="ATSWNativeQueueItem3" relativePoint="BOTTOMLEFT"><Offset><AbsDimension x="0" y="-1"/></Offset></Anchor>
+					<Anchor point="RIGHT" relativeTo="ATSWNativePanel" relativePoint="RIGHT"><Offset><AbsDimension x="-42" y="0"/></Offset></Anchor>
+				</Anchors>
+			</Frame>
+			<ScrollFrame name="ATSWNativeQueueScrollFrame" inherits="ATSWQueueScrollFrameTemplate" hidden="true">
+				<Size><AbsDimension x="30" y="84"/></Size>
+				<Anchors><Anchor point="TOPRIGHT"><Offset><AbsDimension x="-32" y="-80"/></Offset></Anchor></Anchors>
+				<Scripts>
+					<OnVerticalScroll>
+						ATSW_FauxScrollFrame_OnVerticalScroll(self, offset, 21, ATSWFrame_UpdateQueue);
+					</OnVerticalScroll>
+				</Scripts>
+			</ScrollFrame>
+		</Frames>
+		<Scripts>
+			<OnLoad>
+				self:SetBackdrop({
+					bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+					edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+					tile = true,
+					tileSize = 32,
+					edgeSize = 24,
+					insets = { left = 6, right = 6, top = 6, bottom = 6 }
+				});
+				self:SetBackdropColor(0.04, 0.05, 0.08, 0.98);
+				self:SetBackdropBorderColor(0.65, 0.56, 0.36, 1.0);
 			</OnLoad>
 		</Scripts>
 	</Frame>

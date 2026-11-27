@@ -1,4 +1,4 @@
--- Advanced Trade Skill Window v0.7.2 (WoW: Forever 16001 / 12.x Engine Port)
+-- Advanced Trade Skill Window v0.7.5 (WoW: Forever 16001 / 12.x Engine Port)
 -- original copyright 2006 by Rene Schneider (Slarti on EU-Blackhand)
 
 -- language file
@@ -8,7 +8,7 @@
 -- Español por Jsr1976-Fili
 -- zhCN and zhTW by Diablohu@轻风之语 http://www.dreamgen.cn
 
-ATSW_VERSION = "ATSW v0.7.2 (Forever 16001)";
+ATSW_VERSION = "ATSW v0.7.5 (Forever 16001)";
 
 -- ItemID-based leather transformation blacklist (locale-independent)
 atsw_blacklist_ids = {
