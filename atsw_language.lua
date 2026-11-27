@@ -1,14 +1,24 @@
--- Advanced Trade Skill Window v0.6.10
--- copyright 2006 by Rene Schneider (Slarti on EU-Blackhand)
+-- Advanced Trade Skill Window v0.7.2 (WoW: Forever 16001 / 12.x Engine Port)
+-- original copyright 2006 by Rene Schneider (Slarti on EU-Blackhand)
 
 -- language file
 
--- German and English Language by myself
+-- German and English Language by Slarti
 -- French Language by Nilyn (EU Dalaran Alliance Server)
--- Espa�ol por Jsr1976-Fili
+-- Español por Jsr1976-Fili
 -- zhCN and zhTW by Diablohu@轻风之语 http://www.dreamgen.cn
 
-ATSW_VERSION = "ATSW v0.6.10 - by Slarti on EU-Blackhand";
+ATSW_VERSION = "ATSW v0.7.2 (Forever 16001)";
+
+-- ItemID-based leather transformation blacklist (locale-independent)
+atsw_blacklist_ids = {
+	[2318] = true,  -- Light Leather
+	[2319] = true,  -- Medium Leather
+	[4234] = true,  -- Heavy Leather
+	[4304] = true,  -- Thick Leather
+	[8170] = true,  -- Rugged Leather
+	[21887] = true, -- Knothide Leather
+};
 
 if(GetLocale()=="deDE") then
 	ATSW_SORTBYHEADERS = "nach Kategorien sortieren";
@@ -47,14 +57,14 @@ if(GetLocale()=="deDE") then
 	ATSW_BUYREAGENTBUTTON = "Die m\195\182glichen Reagenzien bei aktuellem H\195\164ndler kaufen";
 	ATSWOFAB_TEXT = "Beim Ansprechen eines H\195\164ndlers automatisch\nalles f\195\188r die Queue n\195\182tige einkaufen";
 	ATSW_AUTOBUYMESSAGE = "ATSW hat automatisch folgende Items gekauft:";
-	ATSW_TOOLTIP_PRODUCABLE = " hiervon sind mit dem aktuellen Inventarinhalt herstellbar"
+	ATSW_TOOLTIP_PRODUCABLE = " hiervon sind mit dem aktuellen Inventarinhalt herstellbar";
 	ATSW_TOOLTIP_NECESSARY = "Zur Herstellung eines Exemplars wird ben\195\182tigt:";
 	ATSW_TOOLTIP_BUYABLE = " (k\195\164uflich)";
 	ATSW_TOOLTIP_LEGEND = "(Items im Inventar / Items in Bank / Items auf Twinks)";
 	ATSW_CONTINUEQUEUE = "Queue fortsetzen";
 	ATSW_ABORTQUEUE = "Abbrechen";
 	ATSWCF_TITLE = "Queue-Abarbeitung fortsetzen?";
-	ATSWCF_TEXT = "Leider ist seit Patch 1.10 eine manuelle Eingabe n\195\182tig, um Items herstellen zu k\195\182nnen. Durch Klick auf 'Fortsetzen' lieferst du diese Eingabe und die Queue-Abarbeitung kann fortgesetzt werden.";
+	ATSWCF_TEXT = "Eine manuelle Eingabe ist n\195\182tig, um Items herstellen zu k\195\182nnen. Durch Klick auf 'Fortsetzen' lieferst du diese Eingabe und die Queue-Abarbeitung kann fortgesetzt werden.";
 	ATSWCF_TITLE2 = "Als n\195\164chstes wird produziert:";
 	ATSW_CSBUTTON = "editieren";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "Dieser H\195\164ndler verkauft n\195\182tige Reagenzien!";
@@ -145,7 +155,7 @@ elseif (GetLocale()=="frFR") then
 	ATSW_CONTINUEQUEUE = "Continuer";
 	ATSW_ABORTQUEUE = "Arreter";
 	ATSWCF_TITLE = "Continuer la file en cours?";
-	ATSWCF_TEXT = "Depuis la maj 1.10, un clic sur un bouton est n\195\169cessaire pour pouvoir produire des articles. En cliquant sur 'Continuer', vous assurez cette action et le traitement de file d'attente peut continuer.";
+	ATSWCF_TEXT = "Un clic sur un bouton est n\195\169cessaire pour pouvoir produire des articles. En cliquant sur 'Continuer', vous assurez cette action et le traitement de file d'attente peut continuer.";
 	ATSWCF_TITLE2 = "L'objet suivant dans la file d'attente est:";
 	ATSW_CSBUTTON = "Editer";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "Ce Marchant vend les composants que vous avez besoin!";
@@ -218,31 +228,31 @@ elseif(GetLocale()=="esES") then
 	ATSW_ALTLIST2 = "':";
 	ATSW_ALTLIST3 = " en el inventario de ";
 	ATSW_ALTLIST4 = " en el banco de ";
-	ATSW_OPTIONS_TITLE = "ATSW Optcones";
+	ATSW_OPTIONS_TITLE = "ATSW Opciones";
 	ATSWOFIB_TEXT = "Consideramos objetos en el banco a todos aquellos que calculando\nsu n\195\186mero producen otros";
 	ATSWOFIA_TEXT = "Consideramos objetos en tu inventario y banco de tus\npersonajes alternativos a aquellos que calculando su\nn\195\186mero producen otros";
-	ATSWOFIM_TEXT = "Consideramos objetos adquiriblesa aquellos que calculando su\nn\195\186mero producen otros";
-	ATSWOFUCB_TEXT = "Muestra solamente una cuenta total de objetos produciblesconsiderando\nlas siguientes opciones";
+	ATSWOFIM_TEXT = "Consideramos objetos adquiribles a aquellos que calculando su\nn\195\186mero producen otros";
+	ATSWOFUCB_TEXT = "Muestra solamente una cuenta total de objetos producibles considerando\nlas siguientes opciones";
 	ATSWOFSCB_TEXT = "Muestra el n\195\186mero de objetos producibles con contenidos del inv.\ny el n\195\186 creable considerando las siguientes opciones";
 	ATSWOFTB_TEXT = "Activa Cuadro de di\195\161logo de recetas";
 	ATSW_OPTIONSBUTTON = "Opciones";
 	ATSW_BUYREAGENTBUTTON = "Compra ingredientes del mercader seleccionado";
-	ATSWOFAB_TEXT = "Automaticamente compra to lo posible u necesario\npara la cola actual cuando hables con vendedores";
+	ATSWOFAB_TEXT = "Automaticamente compra todo lo posible y necesario\npara la cola actual cuando hables con vendedores";
 	ATSW_AUTOBUYMESSAGE = "ATSW ha comprado automaticamente los siguientes objetos:";
-	ATSW_TOOLTIP_PRODUCABLE = " puede ser producido con los ingredientes del inventario"
-	ATSW_TOOLTIP_NECESSARY = "PAra producir uno de estos, se necesitan los siguientes ingredientes:";
+	ATSW_TOOLTIP_PRODUCABLE = " puede ser producido con los ingredientes del inventario";
+	ATSW_TOOLTIP_NECESSARY = "Para producir uno de estos, se necesitan los siguientes ingredientes:";
 	ATSW_TOOLTIP_BUYABLE = " (adquirible)";
 	ATSW_TOOLTIP_LEGEND = "(obj. en inventario / obj. en banco / obj. en alts)";
 	ATSW_CONTINUEQUEUE = "Continua";
 	ATSW_ABORTQUEUE = "Aborta";
 	ATSWCF_TITLE = "Continua procesando cola?";
-	ATSWCF_TEXT = "DEsde el parche, es necesario pulsar un bo\195\179n para poder producir objetos. Pinchando en 'Continua', haces esta acci\195\179n y el proceso de la cola puede continuar.";
+	ATSWCF_TEXT = "Es necesario pulsar un bot\195\179n para poder producir objetos. Pinchando en 'Continua', haces esta acci\195\179n y el proceso de la cola puede continuar.";
 	ATSWCF_TITLE2 = "El siguiente objeto en la cola es:";
 	ATSW_CSBUTTON = "Edita";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "Este mercader vende ingredientes que necesitas!";
 	ATSW_AUTOBUYBUTTON_TEXT = "Compra Ingredientes";
 	ATSW_SHOPPINGLISTFRAMETITLE = "Lista de compra que necesitas para producir los objetos de la cola:";
-	ATSWOFSLB_TEXT = "Mustra la lista de la compra en Casa de Subastas";
+	ATSWOFSLB_TEXT = "Muestra la lista de la compra en Casa de Subastas";
 	ATSW_ENCHANT = "Encantamiento";
 	ATSW_ACTIVATIONMESSAGE = "ATSW ha sido";
 	ATSW_ACTIVATED = "activado para la siguiente habilidad comercial";
@@ -270,7 +280,7 @@ elseif(GetLocale()=="esES") then
 		[6] = "Cuero de pellejo nudoso",
 	};
 
-	ATSWCS_TITLE = "Edito de Clasificaci\195\179n de Recetas de ATSW";
+	ATSWCS_TITLE = "Editor de Clasificaci\195\179n de Recetas de ATSW";
 	ATSWCS_TRADESKILLISTTITLE = "Sin Categoria";
 	ATSWCS_CATEGORYLISTTITLE = "Con Categoria";
 	ATSWCS_ADDCATEGORY = "Nueva Categoria";
@@ -284,8 +294,6 @@ elseif(GetLocale()=="esES") then
 	ATSW_SCAN_DELAY_FRAME_ABORT = "Abort";
 
 elseif (GetLocale()=="zhCN") then
--- by Diablohu@轻风之语
--- http://www.dreamgen.cn
 	ATSW_SORTBYHEADERS = "按分类排序";
 	ATSW_SORTBYNAMES = "按名称排序";
 	ATSW_SORTBYDIFFICULTY = "按制作难度排序";
@@ -322,14 +330,14 @@ elseif (GetLocale()=="zhCN") then
 	ATSW_BUYREAGENTBUTTON = "从当前商人处购买材料";
 	ATSWOFAB_TEXT = "当与商人对话时自动购买所需材料";
 	ATSW_AUTOBUYMESSAGE = "ATSW 已自动购买如下物品:";
-	ATSW_TOOLTIP_PRODUCABLE = "个可由背包中的材料制造"
+	ATSW_TOOLTIP_PRODUCABLE = "个可由背包中的材料制造";
 	ATSW_TOOLTIP_NECESSARY = "制作1件此物品所需材料:";
 	ATSW_TOOLTIP_BUYABLE = " (可购买)";
 	ATSW_TOOLTIP_LEGEND = "(背包中的数量 / 银行中的数量 / 其他角色上的数量)";
 	ATSW_CONTINUEQUEUE = "继续制造";
 	ATSW_ABORTQUEUE = "停止制造";
 	ATSWCF_TITLE = "是否继续？";
-	ATSWCF_TEXT = "1.10版本后，制作物品需要一次鼠标点击。单击“确定”以继续。";
+	ATSWCF_TEXT = "制作物品需要一次鼠标点击。单击“确定”以继续。";
 	ATSWCF_TITLE2 = "队列中下一件物品为:";
 	ATSW_CSBUTTON = "编辑分类";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "该商人出售你所需的材料！";
@@ -377,7 +385,6 @@ elseif (GetLocale()=="zhCN") then
 	ATSW_SCAN_DELAY_FRAME_ABORT = "停止";
 
 elseif (GetLocale()=="zhTW") then
--- 月野兔@語風
 	ATSW_SORTBYHEADERS = "按照分類排序";
 	ATSW_SORTBYNAMES = "按照名字排序";
 	ATSW_SORTBYDIFFICULTY = "按照難度排序";
@@ -414,14 +421,14 @@ elseif (GetLocale()=="zhTW") then
 	ATSW_BUYREAGENTBUTTON = "向目前選中的商人購買材料";
 	ATSWOFAB_TEXT = "對商人說話時,\n自動向商人購買可以買到的林料";
 	ATSW_AUTOBUYMESSAGE = "ATSW 已經自動購買了下列物品:";
-	ATSW_TOOLTIP_PRODUCABLE = "可利用包包裡現有的材料製作的數量: "
+	ATSW_TOOLTIP_PRODUCABLE = "可利用包包裡現有的材料製作的數量: ";
 	ATSW_TOOLTIP_NECESSARY = "想製作的話, 需要以下材料:";
 	ATSW_TOOLTIP_BUYABLE = " (可以用買的)";
 	ATSW_TOOLTIP_LEGEND = "(包包裡有幾個 / 銀行裡有幾個 / 其他角色有幾個)";
 	ATSW_CONTINUEQUEUE = "繼續排程";
 	ATSW_ABORTQUEUE = "放棄";
 	ATSWCF_TITLE = "要繼續排程嗎?";
-	ATSWCF_TEXT = "從 patch 1.10 起, 要點一下按鈕才能製作物品. 按一下「繼續」就可以接著製作物品.";
+	ATSWCF_TEXT = "要點一下按鈕才能製作物品. 按一下「繼續」就可以接著製作物品.";
 	ATSWCF_TITLE2 = "排程裡下一個要製作的物品:";
 	ATSW_CSBUTTON = "編輯";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "這位商人有你需要的材料";
@@ -499,20 +506,20 @@ else
 	ATSWOFIA_TEXT = "Consider items in the inventory and in the bank of your\nalternative characters when calculating the number\nof producable items";
 	ATSWOFIM_TEXT = "Consider buyable items when calculating the number\nof producable items";
 	ATSWOFUCB_TEXT = "Display only one total count of producable items considering\nthe following options";
-	ATSWOFSCB_TEXT = "Display the number of items producable with inv. conntents\nand the number creatable considering the following options";
+	ATSWOFSCB_TEXT = "Display the number of items producable with inv. contents\nand the number creatable considering the following options";
 	ATSWOFTB_TEXT = "Enable recipe tooltips";
 	ATSW_OPTIONSBUTTON = "Options";
 	ATSW_BUYREAGENTBUTTON = "Buy reagents from the currently selected merchant";
 	ATSWOFAB_TEXT = "Automatically buy anything possible and necessary\nfor the current queue when speaking to vendors";
 	ATSW_AUTOBUYMESSAGE = "ATSW has automatically bought the following items:";
-	ATSW_TOOLTIP_PRODUCABLE = " can be produced with the reagents in your inventory"
+	ATSW_TOOLTIP_PRODUCABLE = " can be produced with the reagents in your inventory";
 	ATSW_TOOLTIP_NECESSARY = "To produce one of these, the following reagents are needed:";
 	ATSW_TOOLTIP_BUYABLE = " (buyable)";
 	ATSW_TOOLTIP_LEGEND = "(items in inventory / items on bank / items on alts)";
 	ATSW_CONTINUEQUEUE = "Continue queue";
 	ATSW_ABORTQUEUE = "Abort";
 	ATSWCF_TITLE = "Continue queue processing?";
-	ATSWCF_TEXT = "Since patch 1.10, a click on a button is necessary to be able to produce items. By clicking on 'Continue', you supply this action and the queue processing can continue.";
+	ATSWCF_TEXT = "A click on a button is necessary to be able to produce items. By clicking on 'Continue', you supply this action and the queue processing can continue.";
 	ATSWCF_TITLE2 = "The next item in the queue is:";
 	ATSW_CSBUTTON = "Edit";
 	ATSW_AUTOBUYBUTTON_TOPTEXT = "This merchant sells reagents you need!";

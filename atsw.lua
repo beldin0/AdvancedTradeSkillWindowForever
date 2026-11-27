@@ -1,11 +1,7 @@
--- Advanced Trade Skill Window v0.6.10
--- copyright 2006 by Rene Schneider (Slarti on EU-Blackhand)
+-- Advanced Trade Skill Window v0.7.0 (WoW 12.x Port)
+-- original copyright 2006 by Rene Schneider (Slarti on EU-Blackhand)
 
 -- main script file
-
--- ATSW is licensed under the GNU General Public License
--- (http://www.gnu.org/licenses/gpl.txt)
-
 
 ATSW_TRADE_SKILLS_DISPLAYED = 23;
 ATSW_MAX_TRADE_SKILL_REAGENTS = 8;
@@ -13,257 +9,483 @@ ATSW_TRADE_SKILL_HEIGHT = 16;
 ATSW_MAX_DELAY = 4.0;
 ATSW_MAX_RETRIES = 5;
 
-ATSWTypeColor = { };
+ATSWTypeColor = {};
 ATSWTypeColor["optimal"] = { r = 1.00, g = 0.50, b = 0.25 };
-ATSWTypeColor["medium"]	= { r = 1.00, g = 1.00, b = 0.00 };
-ATSWTypeColor["easy"] = { r = 0.25, g = 0.75, b = 0.25 };
+ATSWTypeColor["medium"]  = { r = 1.00, g = 1.00, b = 0.00 };
+ATSWTypeColor["easy"]    = { r = 0.25, g = 0.75, b = 0.25 };
 ATSWTypeColor["trivial"] = { r = 0.50, g = 0.50, b = 0.50 };
-ATSWTypeColor["header"]	= { r = 1.00, g = 0.82, b = 0 };
+ATSWTypeColor["header"]  = { r = 1.00, g = 0.82, b = 0 };
 
-ATSWRarityColor={};
+ATSWRarityColor = {};
 ATSWRarityColor[5] = { r = 0.64, g = 0.21, b = 0.93 };
-ATSWRarityColor[4] = { r = 0, g = 0.44, b = 0.87 };
-ATSWRarityColor[3] = { r = 0.12, g = 1, b = 0 };
-ATSWRarityColor[2] = { r = 1, g = 1, b = 1 };
+ATSWRarityColor[4] = { r = 0.00, g = 0.44, b = 0.87 };
+ATSWRarityColor[3] = { r = 0.12, g = 1.00, b = 0.00 };
+ATSWRarityColor[2] = { r = 1.00, g = 1.00, b = 1.00 };
 ATSWRarityColor[1] = { r = 0.62, g = 0.62, b = 0.62 };
 
-ATSWRarityNames={};
-ATSWRarityNames["purple"]=5;
-ATSWRarityNames["blue"]=4;
-ATSWRarityNames["green"]=3;
-ATSWRarityNames["white"]=2;
-ATSWRarityNames["grey"]=1;
+ATSWRarityNames = {};
+ATSWRarityNames["purple"] = 5;
+ATSWRarityNames["blue"]   = 4;
+ATSWRarityNames["green"]  = 3;
+ATSWRarityNames["white"]  = 2;
+ATSWRarityNames["grey"]   = 1;
 
+atsw_tradeskilllist = {};
+atsw_tradeskillByRecipeID = {};
+atsw_tradeskillheaders = {};
+atsw_skilllisting = {};
+atsw_tradeskillcounter = {};
+atsw_selectedskill = "";
+atsw_displayedgroup = "";
+atsw_retries = 0;
+atsw_retrydelay = 0;
+atsw_retry = false;
+atsw_working = false;
+atsw_processingtimeout = 0;
+atsw_scans = 0;
+atsw_updatedelay = 0;
+atsw_uncategorizedexpanded = true;
+atsw_tradeskillid = {};
+atsw_orderby = {};
+atsw_updating = false;
+atsw_incombat = false;
+atsw_bankopened = false;
+atsw_disabled = {};
+atsw_savedqueue = {};
+atsw_savednecessaryitems = {};
+atsw_is_sorted = false;
+atsw_prescanned = {};
+atsw_newrecipelinks = true;
+atsw_itemlist_ids = {};
+atsw_bankitemlist_ids = {};
+atsw_merchantlist_ids = {};
 
-atsw_tradeskilllist={};
-atsw_tradeskillheaders={};
-atsw_skilllisting={};
-atsw_tradeskillcounter={};
-atsw_selectedskill="";
-atsw_displayedgroup="";
-atsw_retries=0;
-atsw_retrydelay=0;
-atsw_retry=false;
-atsw_delay=0;
-atsw_working=false;
-atsw_processingtimeout=0;
-atsw_scans=0;
-atsw_updatedelay=0;
-atsw_uncategorizedexpanded=true;
-atsw_tradeskillid={};
-atsw_orderby={};
-atsw_updating=false;
-atsw_incombat=false;
-atsw_bankopened=false;
-atsw_oldmode=false;
-atsw_disabled={};
-atsw_savedqueue={};
-atsw_savednecessaryitems={};
-atsw_is_sorted=false;
-atsw_prescanned={};
-atsw_newrecipelinks=true;
+atsw_pending_tradeskill_open = false;
 
-function ATSW_OnLoad()
+function ATSW_ApplyPanelBackdrop(frame)
+	if not frame or not frame.SetBackdrop then return; end
+	frame:SetBackdrop({
+		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+		tile = true,
+		tileSize = 32,
+		edgeSize = 32,
+		insets = { left = 11, right = 12, top = 12, bottom = 11 },
+	});
+	frame:SetBackdropColor(0.05, 0.06, 0.09, 0.92);
+end
+
+-- Self-contained scroll frame helpers (zero reliance on deprecated FauxScrollFrameTemplate globals)
+function ATSW_FauxScrollFrame_GetOffset(frame)
+	if not frame then return 0; end
+	return frame.offset or 0;
+end
+
+function ATSW_FauxScrollFrame_SetOffset(frame, offset)
+	if not frame then return; end
+	frame.offset = math.max(0, offset or 0);
+end
+
+function ATSW_FauxScrollFrame_Update(frame, numItems, numToDisplay, valueStep, button, smallWidth, bigWidth, highlightFrame, smallHighlightWidth, bigHighlightWidth)
+	if not frame then return false; end
+	local sb = _G[frame:GetName() .. "ScrollBar"];
+	local maxOffset = math.max(0, (numItems or 0) - (numToDisplay or 1));
+	local step = valueStep or 16;
+	local currentOffset = math.min(frame.offset or 0, maxOffset);
+	frame.offset = currentOffset;
+
+	if sb then
+		sb.scrollStep = step;
+		sb:SetMinMaxValues(0, maxOffset * step);
+		sb:SetValueStep(step);
+		local desired = currentOffset * step;
+		if math.abs((sb:GetValue() or 0) - desired) > 0.5 then
+			sb:SetValue(desired);
+		end
+	end
+
+	local showScrollBar = numItems > numToDisplay;
+	if showScrollBar then
+		frame:Show();
+		if sb then sb:Show(); end
+	else
+		frame:Hide();
+		if sb then sb:Hide(); end
+	end
+
+	if highlightFrame and smallHighlightWidth and bigHighlightWidth then
+		if showScrollBar then
+			highlightFrame:SetWidth(smallHighlightWidth);
+		else
+			highlightFrame:SetWidth(bigHighlightWidth);
+		end
+	end
+
+	return showScrollBar;
+end
+
+function ATSW_FauxScrollFrame_OnVerticalScroll(frame, value, itemHeight, updateFunction)
+	if not frame then return; end
+	local step = itemHeight or 16;
+	local newOffset = math.max(0, math.floor((value / step) + 0.5));
+	if frame.offset ~= newOffset then
+		frame.offset = newOffset;
+		if updateFunction then
+			updateFunction();
+		end
+	end
+end
+
+-- Self-contained dropdown menu helpers (zero reliance on deprecated UIDropDownMenuTemplate)
+local atsw_activeDropDownMenuItems = {};
+local atsw_activeDropDownFrame = nil;
+
+function ATSW_DropDown_CreateInfo()
+	return {};
+end
+
+function ATSW_DropDown_AddButton(info)
+	if info then
+		table.insert(atsw_activeDropDownMenuItems, info);
+	end
+end
+
+function ATSW_DropDown_Initialize(frame, initFunc)
+	if not frame then return; end
+	frame.initialize = initFunc;
+end
+
+function ATSW_DropDown_SetWidth(frame, width)
+	if not frame then return; end
+	frame:SetWidth((width or 120) + 20);
+end
+
+function ATSW_DropDown_SetText(frame, text)
+	if not frame then return; end
+	local fs = _G[frame:GetName() .. "Text"];
+	if fs then
+		fs:SetText(text or "");
+	end
+end
+
+function ATSW_DropDown_GetText(frame)
+	if not frame then return ""; end
+	local fs = _G[frame:GetName() .. "Text"];
+	return (fs and fs:GetText()) or "";
+end
+
+function ATSW_DropDown_SetSelectedID(frame, id)
+	if not frame then return; end
+	frame.selectedID = id;
+	if frame.initialize then
+		atsw_activeDropDownMenuItems = {};
+		frame.initialize(frame);
+		local item = atsw_activeDropDownMenuItems[id];
+		if item and item.text then
+			ATSW_DropDown_SetText(frame, item.text);
+		end
+	end
+end
+
+function ATSW_DropDown_ToggleMenu(frame)
+	if not frame or not ATSWDropDownMenuFrame then return; end
+	if ATSWDropDownMenuFrame:IsShown() and atsw_activeDropDownFrame == frame then
+		ATSWDropDownMenuFrame:Hide();
+		atsw_activeDropDownFrame = nil;
+		return;
+	end
+	if not frame.initialize then return; end
+
+	atsw_activeDropDownFrame = frame;
+	atsw_activeDropDownMenuItems = {};
+	frame.initialize(frame);
+
+	local count = #atsw_activeDropDownMenuItems;
+	if count == 0 then
+		ATSWDropDownMenuFrame:Hide();
+		return;
+	end
+
+	local maxWidth = math.max(140, frame:GetWidth());
+	ATSWDropDownMenuFrame.buttons = ATSWDropDownMenuFrame.buttons or {};
+	for _, b in ipairs(ATSWDropDownMenuFrame.buttons) do
+		b:Hide();
+	end
+
+	for i = 1, count, 1 do
+		local info = atsw_activeDropDownMenuItems[i];
+		local btn = ATSWDropDownMenuFrame.buttons[i];
+		if not btn then
+			btn = CreateFrame("Button", "ATSWDropDownMenuButton" .. i, ATSWDropDownMenuFrame);
+			btn:SetHeight(18);
+			btn:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD");
+			local txt = btn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall");
+			txt:SetPoint("LEFT", btn, "LEFT", 16, 0);
+			txt:SetPoint("RIGHT", btn, "RIGHT", -6, 0);
+			txt:SetJustifyH("LEFT");
+			btn.label = txt;
+			local chk = btn:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall");
+			chk:SetPoint("LEFT", btn, "LEFT", 4, 0);
+			chk:SetText(">");
+			btn.checkMark = chk;
+			ATSWDropDownMenuFrame.buttons[i] = btn;
+		end
+		btn:SetID(i);
+		btn:ClearAllPoints();
+		btn:SetPoint("TOPLEFT", ATSWDropDownMenuFrame, "TOPLEFT", 8, -8 - ((i - 1) * 18));
+		btn:SetPoint("RIGHT", ATSWDropDownMenuFrame, "RIGHT", -8, 0);
+		btn.label:SetText(info.text or "");
+		if info.checked then
+			btn.checkMark:Show();
+		else
+			btn.checkMark:Hide();
+		end
+		btn.GetText = function(self)
+			return self.label:GetText();
+		end
+		btn:SetScript("OnClick", function(self)
+			ATSWDropDownMenuFrame:Hide();
+			if info.func then
+				info.func(self);
+			end
+		end);
+		btn:Show();
+		local strWidth = (btn.label:GetStringWidth() or 80) + 34;
+		if strWidth > maxWidth then
+			maxWidth = strWidth;
+		end
+	end
+
+	ATSWDropDownMenuFrame:SetWidth(maxWidth + 16);
+	ATSWDropDownMenuFrame:SetHeight(16 + (count * 18));
+	ATSWDropDownMenuFrame:ClearAllPoints();
+	ATSWDropDownMenuFrame:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2);
+	ATSWDropDownMenuFrame:Show();
+end
+
+-- Utility helper to safely color button FontStrings in modern WoW
+function ATSW_SetButtonTextColor(button, r, g, b)
+	if not button then return; end
+	local fs = button:GetFontString();
+	if fs then
+		fs:SetTextColor(r, g, b);
+	end
+end
+
+function ATSW_PlaySound(soundKitID)
+	if PlaySound and soundKitID then
+		PlaySound(soundKitID);
+	end
+end
+
+function ATSW_EnsureSavedVariables()
+	if type(atsw_orderby) ~= "table" then atsw_orderby = {}; end
+	if type(atsw_disabled) ~= "table" then atsw_disabled = {}; end
+	if type(atsw_savedqueue) ~= "table" then atsw_savedqueue = {}; end
+	if type(atsw_savednecessaryitems) ~= "table" then atsw_savednecessaryitems = {}; end
+	if type(atsw_customsorting) ~= "table" then atsw_customsorting = {}; end
+	if type(atsw_customheaders) ~= "table" then atsw_customheaders = {}; end
+	if type(atsw_itemlist) ~= "table" then atsw_itemlist = {}; end
+	if type(atsw_bankitemlist) ~= "table" then atsw_bankitemlist = {}; end
+	if type(atsw_merchantlist) ~= "table" then atsw_merchantlist = {}; end
+	if type(atsw_prescanned) ~= "table" then atsw_prescanned = {}; end
+end
+
+function ATSW_SafeRegisterEvent(frame, event)
+	if frame and frame.RegisterEvent and event then
+		pcall(frame.RegisterEvent, frame, event);
+	end
+end
+
+function ATSW_OnLoad(self)
 	SLASH_ATSW1 = "/atsw";
 	SlashCmdList["ATSW"] = ATSW_Command;
-	ATSWFrame:RegisterEvent("TRADE_SKILL_UPDATE");
-	ATSWFrame:RegisterEvent("TRADE_SKILL_CLOSE");
-	ATSWFrame:RegisterEvent("TRADE_SKILL_SHOW");
-	ATSWFrame:RegisterEvent("UNIT_PORTRAIT_UPDATE");
-	ATSWFrame:RegisterEvent("UPDATE_TRADESKILL_RECAST");
-	ATSWFrame:RegisterEvent("BANKFRAME_OPENED");
-	ATSWFrame:RegisterEvent("BANKFRAME_CLOSED");
-	ATSWFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED");
-	ATSWFrame:RegisterEvent("PLAYERBANKBAGSLOTS_CHANGED");
-	ATSWFrame:RegisterEvent("MERCHANT_SHOW");
-	ATSWFrame:RegisterEvent("MERCHANT_UPDATE");
-	ATSWFrame:RegisterEvent("MERCHANT_CLOSED");
-	ATSWFrame:RegisterEvent("BAG_UPDATE");
-	ATSWFrame:RegisterEvent("TRAINER_CLOSED");
-	ATSWFrame:RegisterEvent("PLAYER_REGEN_DISABLED");
-	ATSWFrame:RegisterEvent("PLAYER_REGEN_ENABLED");
-	ATSWFrame:RegisterEvent("AUCTION_HOUSE_CLOSED");
-	ATSWFrame:RegisterEvent("AUCTION_HOUSE_SHOW");
-	ATSWFrame:RegisterEvent("CRAFT_SHOW");
-	ATSWFrame:RegisterEvent("CRAFT_CLOSE");
-	ATSWFrame:RegisterEvent("PLAYER_LOGOUT");
-	ATSWFrame:RegisterEvent("UI_ERROR_MESSAGE");
+
+	ATSW_SafeRegisterEvent(self, "ADDON_LOADED");
+	ATSW_SafeRegisterEvent(self, "TRADE_SKILL_LIST_UPDATE");
+	ATSW_SafeRegisterEvent(self, "TRADE_SKILL_DATA_SOURCE_CHANGED");
+	ATSW_SafeRegisterEvent(self, "TRADE_SKILL_DETAILS_UPDATE");
+	ATSW_SafeRegisterEvent(self, "TRADE_SKILL_CLOSE");
+	ATSW_SafeRegisterEvent(self, "TRADE_SKILL_SHOW");
+	ATSW_SafeRegisterEvent(self, "UNIT_PORTRAIT_UPDATE");
+	ATSW_SafeRegisterEvent(self, "BANKFRAME_OPENED");
+	ATSW_SafeRegisterEvent(self, "BANKFRAME_CLOSED");
+	ATSW_SafeRegisterEvent(self, "PLAYERBANKSLOTS_CHANGED");
+	ATSW_SafeRegisterEvent(self, "MERCHANT_SHOW");
+	ATSW_SafeRegisterEvent(self, "MERCHANT_UPDATE");
+	ATSW_SafeRegisterEvent(self, "MERCHANT_CLOSED");
+	ATSW_SafeRegisterEvent(self, "BAG_UPDATE");
+	ATSW_SafeRegisterEvent(self, "BAG_UPDATE_DELAYED");
+	ATSW_SafeRegisterEvent(self, "TRAINER_CLOSED");
+	ATSW_SafeRegisterEvent(self, "PLAYER_REGEN_DISABLED");
+	ATSW_SafeRegisterEvent(self, "PLAYER_REGEN_ENABLED");
+	ATSW_SafeRegisterEvent(self, "AUCTION_HOUSE_CLOSED");
+	ATSW_SafeRegisterEvent(self, "AUCTION_HOUSE_SHOW");
+	ATSW_SafeRegisterEvent(self, "PLAYER_LOGOUT");
+	ATSW_SafeRegisterEvent(self, "UI_ERROR_MESSAGE");
+
+	if ATSWInvSlotDropDown then ATSWInvSlotDropDown_OnLoad(ATSWInvSlotDropDown); end
+	if ATSWSubClassDropDown then ATSWSubClassDropDown_OnLoad(ATSWSubClassDropDown); end
+	if ATSWAllReagentListCharDropDown then ATSWAllReagentListCharDropDown_OnLoad(ATSWAllReagentListCharDropDown); end
+end
+
+function ATSW_AnchorToProfessionsFrame()
+	if not ATSWFrame then return; end
+	if ProfessionsFrame and ProfessionsFrame:IsShown() then
+		ATSWFrame:ClearAllPoints();
+		ATSWFrame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 6, 0);
+	else
+		if not ATSWFrame:GetPoint() then
+			ATSWFrame:ClearAllPoints();
+			ATSWFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -104);
+		end
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, function()
+				if ProfessionsFrame and ProfessionsFrame:IsShown() and ATSWFrame and ATSWFrame:IsShown() then
+					ATSWFrame:ClearAllPoints();
+					ATSWFrame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 6, 0);
+				end
+			end);
+		end
+	end
+end
+
+function ATSW_FormatWindowTitle(titleName)
+	local cleanName = (titleName and titleName ~= "") and titleName or (PROFESSIONS_CRAFTING or "Trade Skills");
+	if TRADE_SKILL_TITLE and string.find(TRADE_SKILL_TITLE, "%%s") then
+		return string.format(TRADE_SKILL_TITLE, cleanName) .. " - " .. ATSW_VERSION;
+	end
+	return cleanName .. " - " .. ATSW_VERSION;
 end
 
 function ATSW_ShowWindow()
-	if(type(atsw_orderby)~="table") then atsw_orderby={}; end
-	if(not atsw_orderby[UnitName("player")]) then atsw_orderby[UnitName("player")]={}; end
-	if(not atsw_orderby[UnitName("player")][atsw_selectedskill]) then atsw_orderby[UnitName("player")][atsw_selectedskill]="nothing"; end
-	if(atsw_oldmode and atsw_orderby[UnitName("player")][atsw_selectedskill]=="nothing") then 
-		atsw_orderby[UnitName("player")][atsw_selectedskill]="name";
+	ATSW_EnsureSavedVariables();
+	local playerName = UnitName("player") or "Player";
+	if not atsw_orderby[playerName] then atsw_orderby[playerName] = {}; end
+	if not atsw_orderby[playerName][atsw_selectedskill] then
+		atsw_orderby[playerName][atsw_selectedskill] = "nothing";
 	end
-	atsw_oldtradeskillcount=0;
-	atsw_is_sorted=false;
-	if(atsw_subclassfiltered[atsw_selectedskill]==nil) then atsw_subclassfiltered[atsw_selectedskill]={}; end
-	if(atsw_invslotfiltered[atsw_selectedskill]==nil) then atsw_invslotfiltered[atsw_selectedskill]={}; end
-	ShowUIPanel(ATSWCheckerFrame);
-	ShowUIPanel(ATSWFrame);
+
+	atsw_is_sorted = false;
+	if atsw_subclassfiltered[atsw_selectedskill] == nil then atsw_subclassfiltered[atsw_selectedskill] = {}; end
+	if atsw_invslotfiltered[atsw_selectedskill] == nil then atsw_invslotfiltered[atsw_selectedskill] = {}; end
+
+	ATSW_AnchorToProfessionsFrame();
+	ATSWCheckerFrame:Show();
+	ATSWFrame:Show();
 	SetPortraitTexture(ATSWFramePortrait, "player");
-	if(not atsw_oldmode) then
-		ExpandTradeSkillSubClass(0);
-		if(ATSW_GetTradeSkillSelectionIndex()>1) then
-			ATSWFrame_SetSelection(ATSW_GetTradeSkillSelectionIndex());
-		else
-			if(ATSW_GetNumTradeSkills()>0) then
-				ATSWFrame_SetSelection(ATSW_GetFirstTradeSkill());
-				FauxScrollFrame_SetOffset(ATSWListScrollFrame, 0);
-			end
+
+	ATSW_RebuildRecipeItemMap();
+	ATSW_CreateTradeSkillList();
+
+	local selID = ATSW_GetTradeSkillSelectionIndex();
+	if selID and selID > 0 and atsw_tradeskillByRecipeID[selID] then
+		ATSWFrame_SetSelection(selID);
+	else
+		local firstID = ATSW_GetFirstTradeSkill();
+		if firstID and firstID > 0 then
+			ATSWFrame_SetSelection(firstID);
+			ATSW_FauxScrollFrame_SetOffset(ATSWListScrollFrame, 0);
+		end
+		if ATSWListScrollFrameScrollBar then
 			ATSWListScrollFrameScrollBar:SetValue(0);
 		end
 	end
-	ATSWFrameTitleText:SetText(format(TEXT(TRADE_SKILL_TITLE), ATSW_GetTradeSkillLine()).." - "..ATSW_VERSION);
+
+	local titleName = ATSW_GetTradeSkillLine();
+	ATSWFrameTitleText:SetText(ATSW_FormatWindowTitle(titleName));
 	ATSW_AdjustFrame();
 	ATSW_ResetPossibleItemCounts();
-	ATSW_CreateTradeSkillList();
 	ATSW_CreateSkillListing();
 	ATSWInv_UpdateItemList();
 	ATSWFrame_UpdateQueue();
 	ATSWInv_UpdateQueuedItemList();
 	ATSWFrame_Update();
 	ATSWInputBox:SetText("1");
-	atsw_updatedelay=0.5;
+	atsw_updatedelay = 0.5;
 end
 
 function ATSW_HideWindow()
 	ATSW_SaveQueue(false);
-	atsw_processing=false;
-	if(AC_Craft and AC_Craft:GetParent()==ATSWFrame and atsw_oldmode==false and TradeSkillFrame~=nil) then -- for ArmorCraft
-		AC_Craft:SetParent(TradeSkillFrame);
-		AC_Craft:SetPoint("TOPLEFT","TradeSkillFrame","TOPRIGHT",-40,100);
-		AC_Craft:SetFrameLevel(0);
-		AC_ToggleButton:SetParent(TradeSkillFrame);
-		AC_ToggleButton:SetFrameLevel(TradeSkillFrame:GetFrameLevel()+3);
-		AC_ToggleButton:SetPoint("RIGHT","TradeSkillFrameCloseButton","LEFT")
-		AC_UseButton:SetPoint("RIGHT","AC_ToggleButton","LEFT");
-		AC_UseButton:SetFrameLevel(TradeSkillFrame:GetFrameLevel()+3);
-	end
+	atsw_processing = false;
 	ATSWQueueStartStopButton:Enable();
 	ATSWQueueDeleteButton:Enable();
-	HideUIPanel(ATSWFrame);
+	ATSWFrame:Hide();
 end
 
 function ATSW_GetSelectedSkill()
-	atsw_selectedskill=ATSW_GetTradeSkillLine();
-	if(not atsw_disabled[UnitName("player")]) then
-		atsw_disabled[UnitName("player")]={};
+	atsw_selectedskill = ATSW_GetTradeSkillLine();
+	local playerName = UnitName("player");
+	if not atsw_disabled[playerName] then
+		atsw_disabled[playerName] = {};
 	end
-	if(not atsw_disabled[UnitName("player")][atsw_selectedskill]) then
-		atsw_disabled[UnitName("player")][atsw_selectedskill]=0;
+	if not atsw_disabled[playerName][atsw_selectedskill] then
+		atsw_disabled[playerName][atsw_selectedskill] = 0;
 	end
 end
 
 function ATSW_CheckForRescan()
-	atsw_scans=0;
-	skillname=ATSW_GetTradeSkillLine();
-	if(skillname) then
-		if(skillname~=atsw_displayedgroup) then
-			if(atsw_displayedgroup~="") then
+	atsw_scans = 0;
+	local skillname = ATSW_GetTradeSkillLine();
+	if skillname and skillname ~= "" then
+		if skillname ~= atsw_displayedgroup then
+			if atsw_displayedgroup ~= "" then
 				ATSW_SaveQueue(false);
 			end
-			atsw_displayedgroup=skillname;
-			atsw_selectedskill=skillname;
+			atsw_displayedgroup = skillname;
+			atsw_selectedskill = skillname;
 			ATSW_RestoreQueue();
+			ATSW_RebuildRecipeItemMap();
 			ATSW_CreateTradeSkillList();
 			ATSW_NoteNecessaryItemsForQueue();
 		end
 	end
-	if(ls3dci_guiTradeButton and ls3dci_guiTradeButton:IsVisible() and ls3dci_guiTradeButton:GetParent()~=ATSWFrame) then -- for LS3D craft info
-		ls3dci_guiTradeButton:SetParent(ATSWFrame);
-		ls3dci_guiTradePostButton:SetParent(ATSWFrame);
-		ls3dci_guiTradeWatchButton:SetParent(ATSWFrame);
-		ls3dci_guiTradeButton:SetPoint("BOTTOM", "ATSWFrame", "TOP", ls3dci_optVars.buttonPos[1]+50, ls3dci_optVars.buttonPos[2]-554);
-		ls3dci_guiTradePostButton:SetPoint("BOTTOM", "ATSWFrame", "TOP", ls3dci_optVars.buttonPos[1]+156, ls3dci_optVars.buttonPos[2]-554);
-		ls3dci_guiTradeWatchButton:SetPoint("BOTTOM", "ATSWFrame", "TOP", ls3dci_optVars.buttonPos[1]+262, ls3dci_optVars.buttonPos[2]-554);
-		ls3dci_guiTradeButton:SetAlpha(1.0);
-		ls3dci_guiTradePostButton:SetAlpha(1.0);
-		ls3dci_guiTradeWatchButton:SetAlpha(1.0);
-	end
-	if(AC_Craft and AC_Craft:GetParent()~=ATSWFrame) then -- for ArmorCraft
-		AC_Craft:SetParent(ATSWFrame);
-		AC_Craft:SetPoint("TOPLEFT","ATSWFrame","TOPRIGHT",-40,0);
-		AC_Craft:SetFrameLevel(0);
-		AC_ToggleButton:SetParent(ATSWFrame);
-		AC_ToggleButton:SetFrameLevel(ATSWFrame:GetFrameLevel()+3);
-		AC_ToggleButton:SetPoint("RIGHT","ATSWFrameCloseButton","LEFT")
-		AC_UseButton:SetFrameLevel(ATSWFrame:GetFrameLevel()+3);
-		AC_UseButton:SetPoint("RIGHT","AC_ToggleButton","LEFT");
-		AC_Craft:SetAlpha(1.0);
-		AC_ToggleButton:SetAlpha(1.0);
-		AC_UseButton:SetAlpha(1.0);
-	end
 end
 
 function ATSW_OnHide()
-	if(not atsw_oldmode) then 
-		TradeSkillFrame_Hide(); 
-	else
-		CraftFrame_Hide();
-	end
-	HideUIPanel(ATSWCheckerFrame);
-	HideUIPanel(ATSWReagentFrame);
-	HideUIPanel(ATSWCSFrame);
-	atsw_displayedgroup="";
-	atsw_selectedskill="";
+	ATSWCheckerFrame:Hide();
+	ATSWReagentFrame:Hide();
+	if ATSWCSFrame then ATSWCSFrame:Hide(); end
+	if ATSWDropDownMenuFrame then ATSWDropDownMenuFrame:Hide(); end
+	atsw_displayedgroup = "";
+	atsw_selectedskill = "";
 end
 
 function ATSW_Command(cmd)
-	if(cmd=="show") then
+	if cmd == "show" then
+		ATSW_GetSelectedSkill();
 		ATSW_ShowWindow();
-	elseif(cmd=="disable") then
+	elseif cmd == "disable" then
 		ATSW_DisableForActiveTradeskill();
-	elseif(cmd=="enable") then
+	elseif cmd == "enable" then
 		ATSW_EnableForActiveTradeskill();
-	elseif(cmd=="reagents") then
-		ShowUIPanel(ATSWAllReagentListFrame);
-	elseif(cmd=="deletequeues") then
-		atsw_savedqueue={};
-		atsw_savednecessaryitems={};
+	elseif cmd == "reagents" then
+		ATSWAllReagentListFrame:Show();
+	elseif cmd == "deletequeues" then
+		atsw_savedqueue = {};
+		atsw_savednecessaryitems = {};
 		ATSW_DisplayMessage(ATSW_QUEUESDELETED);
+	else
+		ATSW_GetSelectedSkill();
+		ATSW_ShowWindow();
 	end
 end
 
 function ATSW_DisableForActiveTradeskill()
-	if(atsw_oldmode) then
-		if(CraftFrame and CraftFrame:IsVisible()) then
-			atsw_disabled[UnitName("player")][atsw_selectedskill]=1;
-			ATSW_IsEnabled();
-			HideUIPanel(ATSWFrame);
-			ATSW_ShowBlizzardCraftFrame();
-			ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE.." "..ATSW_DEACTIVATED);
-		end
-	else
-		if(TradeSkillFrame and TradeSkillFrame:IsVisible()) then
-			atsw_disabled[UnitName("player")][atsw_selectedskill]=1;
-			ATSW_IsEnabled();
-			HideUIPanel(ATSWFrame);
-			ATSW_ShowBlizzardTradeSkillFrame();
-			ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE.." "..ATSW_DEACTIVATED);
-		end
-	end	
+	if atsw_selectedskill ~= "" then
+		atsw_disabled[UnitName("player")][atsw_selectedskill] = 1;
+		ATSW_IsEnabled();
+		ATSW_HideWindow();
+		ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE .. " " .. ATSW_DEACTIVATED);
+	end
 end
 
 function ATSW_EnableForActiveTradeskill()
-	if(atsw_oldmode) then
-		if(CraftFrame and CraftFrame:IsVisible()) then
-			atsw_disabled[UnitName("player")][atsw_selectedskill]=0;
-			ATSW_IsEnabled();
-			ATSW_ShowWindow();
-			ATSW_HideBlizzardCraftFrame();
-			ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE.." "..ATSW_ACTIVATED);
-		end
-	else
-		if(TradeSkillFrame and TradeSkillFrame:IsVisible()) then
-			atsw_disabled[UnitName("player")][atsw_selectedskill]=0;
-			ATSW_IsEnabled();
-			ATSW_ShowWindow();
-			ATSW_HideBlizzardTradeSkillFrame();
-			ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE.." "..ATSW_ACTIVATED);
-		end
+	if atsw_selectedskill ~= "" then
+		atsw_disabled[UnitName("player")][atsw_selectedskill] = 0;
+		ATSW_IsEnabled();
+		ATSW_ShowWindow();
+		ATSW_DisplayMessage(ATSW_ACTIVATIONMESSAGE .. " " .. ATSW_ACTIVATED);
 	end
 end
 
@@ -271,56 +493,59 @@ function ATSWFrame_Show()
 	ATSW_ShowWindow();
 end
 
-function ATSW_CheckForTradeSkillWindow(arg1)
-	if(ATSWFrame:IsVisible()) then
-		if(atsw_updatedelay>0) then
-			atsw_updatedelay=atsw_updatedelay-arg1;
-			if(atsw_updatedelay<=0) then
+function ATSW_CheckForTradeSkillWindow(self, elapsed)
+	if not elapsed then return; end
+	if ATSWFrame:IsVisible() then
+		if atsw_updatedelay > 0 then
+			atsw_updatedelay = atsw_updatedelay - elapsed;
+			if atsw_updatedelay <= 0 then
 				ATSWFrame_Update();
-				atsw_updatedelay=0;
+				atsw_updatedelay = 0;
 			end
 		end
 		ATSW_CheckForRescan();
 	end
-	if(atsw_processnext==true) then 
-		atsw_processnext=false;
+	if atsw_processnext == true then
+		atsw_processnext = false;
 		ATSW_ProcessNextQueueItem();
 	end
-	if(atsw_processing==true) then
-		if(atsw_processingtimeout~=0) then
-			if(atsw_processingtimeout>0) then
-				atsw_processingtimeout=atsw_processingtimeout-arg1;
+	if atsw_processing == true then
+		if atsw_processingtimeout ~= 0 then
+			if atsw_processingtimeout > 0 then
+				atsw_processingtimeout = atsw_processingtimeout - elapsed;
 			else
-				atsw_processingtimeout=0;
+				atsw_processingtimeout = 0;
 				ATSWQueueStartStopButton:Enable();
 				ATSWQueueDeleteButton:Enable();
 				ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
-				atsw_processing=false;
+				atsw_processing = false;
 				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_STOP");
 				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
 				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_START");
 				ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_INTERRUPTED");
 			end
 		end
-		if(atsw_retry==true) then
-			if(atsw_retrydelay<ATSW_MAX_DELAY) then
-				atsw_retrydelay=atsw_retrydelay+arg1;
+		if atsw_retry == true then
+			if atsw_retrydelay < ATSW_MAX_DELAY then
+				atsw_retrydelay = atsw_retrydelay + elapsed;
 			else
-				atsw_retrydelay=0;
+				atsw_retrydelay = 0;
 				ATSW_ProcessNextQueueItem();
 			end
-		end		
+		end
 	end
 end
 
-atsw_iscurrentlyenabled=false;
+atsw_iscurrentlyenabled = false;
 
 function ATSW_IsEnabled()
-	if((atsw_disabled[UnitName("player")][atsw_selectedskill]==0 and not IsShiftKeyDown()) or (atsw_disabled[UnitName("player")][atsw_selectedskill]==1 and IsShiftKeyDown())) then
-		atsw_iscurrentlyenabled=true;
+	local playerName = UnitName("player");
+	local disabledFlag = atsw_disabled[playerName] and atsw_disabled[playerName][atsw_selectedskill] or 0;
+	if (disabledFlag == 0 and not IsShiftKeyDown()) or (disabledFlag == 1 and IsShiftKeyDown()) then
+		atsw_iscurrentlyenabled = true;
 		return true;
 	else
-		atsw_iscurrentlyenabled=false;
+		atsw_iscurrentlyenabled = false;
 		return false;
 	end
 end
@@ -329,334 +554,279 @@ function ATSW_IsCurrentlyEnabled()
 	return atsw_iscurrentlyenabled;
 end
 
-function ATSW_HideBlizzardTradeSkillFrame()
-	TradeSkillFrame:SetAlpha(0);
-	TradeSkillFrame:ClearAllPoints();
-	TradeSkillFrame:SetPoint("TOPLEFT", 0, 900);
-end
-
-function ATSW_HideBlizzardCraftFrame()
-	CraftFrame:SetAlpha(0);
-	CraftFrame:ClearAllPoints();
-	CraftFrame:SetPoint("TOPLEFT", 0, 900);
-end
-
-function ATSW_ShowBlizzardTradeSkillFrame()
-	TradeSkillFrame:SetAlpha(1);
-	TradeSkillFrame:ClearAllPoints();
-end
-
-function ATSW_ShowBlizzardCraftFrame()
-	CraftFrame:SetAlpha(1);
-	CraftFrame:ClearAllPoints();
-end
-
-function ATSWFrame_OnEvent()
-	if(event=="TRADE_SKILL_SHOW") then
-		if(CraftFrame and CraftFrame:IsVisible()) then ATSW_HideWindow(); end
-		atsw_oldmode=false;
-		ATSW_GetSelectedSkill();
-		if(ATSW_IsEnabled()) then
-			local version,build,date=GetBuildInfo();
-			local locale=GetLocale();
-			if(atsw_prescanned[atsw_selectedskill]==build..locale and not IsAltKeyDown()) then
-				ATSW_ShowWindow();
-			else
-				ATSW_InitSlowScan();
-			end
+function ATSW_OpenTradeSkillWindow()
+	ATSW_GetSelectedSkill();
+	if ATSW_IsEnabled() then
+		local _, build = GetBuildInfo();
+		local locale = GetLocale();
+		if atsw_prescanned[atsw_selectedskill] == (build .. locale) and not IsAltKeyDown() then
+			ATSW_ShowWindow();
 		else
-			ATSW_ShowBlizzardTradeSkillFrame();
-			--HideUIPanel(ATSWFrame);
+			ATSW_InitSlowScan();
 		end
-	elseif(event=="TRADE_SKILL_CLOSE") then
+	else
 		ATSW_HideWindow();
-	elseif(event=="CRAFT_SHOW") then
-		if(TradeSkillFrame and TradeSkillFrame:IsVisible()) then ATSW_HideWindow(); end
-		atsw_oldmode=true;
-		local name=GetCraftDisplaySkillLine();
-		if(name) then 
-			ATSW_GetSelectedSkill();
-			if(ATSW_IsEnabled()) then
-				local version,build,date=GetBuildInfo();
-				local locale=GetLocale();
-				if(atsw_prescanned[atsw_selectedskill]==build..locale and not IsAltKeyDown()) then
-					ATSW_ShowWindow();
-				else
-					ATSW_InitSlowScan();
-				end
-			else
-				ATSW_ShowBlizzardCraftFrame();
-				--HideUIPanel(ATSWFrame);
-			end
+	end
+end
+
+function ATSWFrame_OnEvent(self, event, ...)
+	if event == "ADDON_LOADED" then
+		local addonName = ...;
+		if addonName == "AdvancedTradeSkillWindow" then
+			ATSW_EnsureSavedVariables();
 		end
-	elseif(event=="CRAFT_CLOSE") then
+		return;
+	elseif event == "TRADE_SKILL_SHOW" then
+		if not ATSW_API.IsTradeSkillReady() or ATSW_GetTradeSkillLine() == "" then
+			atsw_pending_tradeskill_open = true;
+			return;
+		end
+		atsw_pending_tradeskill_open = false;
+		ATSW_OpenTradeSkillWindow();
+	elseif event == "TRADE_SKILL_CLOSE" then
+		atsw_pending_tradeskill_open = false;
 		ATSW_HideWindow();
-	elseif(event=="BANKFRAME_OPENED") then
-		atsw_bankopened=true;
+	elseif event == "BANKFRAME_OPENED" then
+		atsw_bankopened = true;
 		ATSWBank_UpdateBankList();
-		if(atsw_displayreagentlist==true) then
+		if atsw_displayreagentlist == true then
 			ATSWAllReagentList_OpenBankFrame();
 		end
-		if(ATSWAllReagentListFrame:IsVisible()) then
+		if ATSWAllReagentListFrame:IsVisible() then
 			ATSWARLFGetFromBankButton:Enable();
 		end
-	elseif(event=="BANKFRAME_CLOSED") then
-		atsw_bankopened=false;
-		if(ATSWAllReagentListFrame:IsVisible()) then
+	elseif event == "BANKFRAME_CLOSED" then
+		atsw_bankopened = false;
+		if ATSWAllReagentListFrame:IsVisible() then
 			ATSWARLFGetFromBankButton:Disable();
 		end
-		if(atsw_displayreagentlist==true) then
+		if atsw_displayreagentlist == true then
 			ATSWAllReagentList_CloseBankFrame();
 		end
-	elseif(event=="PLAYERBANKSLOTS_CHANGED") then
+	elseif event == "PLAYERBANKSLOTS_CHANGED" then
 		ATSWBank_UpdateBankList();
-	elseif(event=="PLAYERBANKBAGSLOTS_CHANGED") then
-		ATSWBank_UpdateBankList();
-	elseif(event=="MERCHANT_SHOW") then
+	elseif event == "MERCHANT_SHOW" then
 		ATSWMerchant_InsertAutoBuyButton();
 		ATSWMerchant_UpdateMerchantList();
 		ATSWMerchant_AutoBuy();
-	elseif(event=="MERCHANT_CLOSED") then
+	elseif event == "MERCHANT_CLOSED" then
 		ATSWMerchant_RemoveAutoBuyButton();
-	elseif(event=="MERCHANT_UPDATE") then
+	elseif event == "MERCHANT_UPDATE" then
 		ATSWMerchant_UpdateMerchantList();
-	elseif(event=="AUCTION_HOUSE_SHOW") then
+	elseif event == "AUCTION_HOUSE_SHOW" then
 		ATSWAuction_ShowShoppingList();
-	elseif(event=="AUCTION_HOUSE_CLOSED") then
+	elseif event == "AUCTION_HOUSE_CLOSED" then
 		ATSWAuction_HideShoppingList();
-	elseif(event=="BAG_UPDATE") then
-		if(ATSWFrame:IsVisible()) then
-			if(atsw_processing==true) then
-				if(table.getn(atsw_queue)==0) then
-					atsw_processingtimeout=-1;
+	elseif event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED" then
+		if ATSWFrame:IsVisible() then
+			if atsw_processing == true then
+				if #atsw_queue == 0 then
+					atsw_processingtimeout = -1;
 				end
 			end
-			atsw_retries=0;
-			atsw_retrydelay=ATSW_MAX_DELAY;
+			atsw_retries = 0;
+			atsw_retrydelay = ATSW_MAX_DELAY;
 		end
 		ATSW_ResetPossibleItemCounts();
 		ATSWInv_UpdateItemList();
 		ATSWBank_UpdateBankList();
-		if(ATSW_GetTradeSkillSelectionIndex()>0 and ATSWFrame:IsVisible()) then
+		if ATSW_GetTradeSkillSelectionIndex() > 0 and ATSWFrame:IsVisible() then
 			ATSWFrame_SetSelection(ATSW_GetTradeSkillSelectionIndex());
 		end
 	end
-	if(not ATSWFrame:IsVisible()) then
-		return;
-	end
-	if(TradeSkillFrame and TradeSkillFrame:IsVisible() and ATSW_IsCurrentlyEnabled()) then
-		ATSW_HideBlizzardTradeSkillFrame();
-	end
-	if(CraftFrame and CraftFrame:IsVisible() and ATSW_IsCurrentlyEnabled() and GetCraftDisplaySkillLine()) then
-		ATSW_HideBlizzardCraftFrame();
-	end
-	if(event=="TRADE_SKILL_UPDATE") then
-		--ATSW_DisplayMessage(GetTime().."TRADE_SKILL_UPDATE");
-		if(atsw_scans<2) then
-			atsw_scans=atsw_scans+1;
+
+	if event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "TRADE_SKILL_DETAILS_UPDATE" then
+		if atsw_pending_tradeskill_open and ATSW_API.IsTradeSkillReady() and ATSW_GetTradeSkillLine() ~= "" then
+			atsw_pending_tradeskill_open = false;
+			ATSW_OpenTradeSkillWindow();
+			return;
+		end
+		if not ATSWFrame:IsVisible() then
+			return;
+		end
+		if atsw_scans < 2 or #atsw_tradeskilllist == 0 then
+			atsw_scans = atsw_scans + 1;
+			ATSW_RebuildRecipeItemMap();
 			ATSW_CreateTradeSkillList();
 			ATSWCreateButton:Disable();
 			ATSWQueueButton:Disable();
 			ATSWCreateAllButton:Disable();
 			ATSWQueueAllButton:Disable();
 			ATSWHighlightFrame:Hide();
-			if(ATSW_GetTradeSkillSelectionIndex()>0) then
-				ATSWFrame_SetSelection(ATSW_GetTradeSkillSelectionIndex());
+
+			local selID = ATSW_GetTradeSkillSelectionIndex();
+			if selID and selID > 0 and atsw_tradeskillByRecipeID[selID] then
+				ATSWFrame_SetSelection(selID);
 			else
-				if(ATSW_GetNumTradeSkills()>0) then
-					ATSWFrame_SetSelection(ATSW_GetFirstTradeSkill());
-					FauxScrollFrame_SetOffset(ATSWListScrollFrame, 0);
+				local firstID = ATSW_GetFirstTradeSkill();
+				if firstID and firstID > 0 then
+					ATSWFrame_SetSelection(firstID);
+					ATSW_FauxScrollFrame_SetOffset(ATSWListScrollFrame, 0);
 				end
-				ATSWListScrollFrameScrollBar:SetValue(0);
+				if ATSWListScrollFrameScrollBar then
+					ATSWListScrollFrameScrollBar:SetValue(0);
+				end
 			end
-			if(atsw_updating==false) then
+			if atsw_updating == false then
 				ATSW_ResetPossibleItemCounts();
 				ATSW_CreateSkillListing();
-				ATSWFrame_Update(); 
+				ATSWFrame_Update();
 			end
 		end
-	elseif(event=="UNIT_PORTRAIT_UPDATE") then
-		if(arg1=="player") then
+		return;
+	end
+
+	if not ATSWFrame:IsVisible() then
+		return;
+	end
+
+	if event == "UNIT_PORTRAIT_UPDATE" then
+		local unit = ...;
+		if unit == "player" then
 			SetPortraitTexture(ATSWFramePortrait, "player");
 		end
-	elseif(event=="UPDATE_TRADESKILL_RECAST") then
-		ATSWInputBox:SetNumber(GetTradeskillRepeatCount());
-	elseif(event=="UNIT_SPELLCAST_STOP" or event=="UNIT_SPELLCAST_CHANNEL_STOP") then
-		if(arg1=="player") then ATSW_SpellcastStop(); end
-	elseif(event=="UNIT_SPELLCAST_START") then
-		if(arg1=="player") then	ATSW_SpellcastStart(); end
-	elseif(event=="UNIT_SPELLCAST_INTERRUPTED") then
-		if(arg1=="player") then ATSW_SpellcastInterrupted(); end
-	elseif(event=="TRAINER_CLOSED") then
+	elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+		local unit = ...;
+		if unit == "player" then ATSW_SpellcastStop(); end
+	elseif event == "UNIT_SPELLCAST_START" then
+		local unit = ...;
+		if unit == "player" then ATSW_SpellcastStart(); end
+	elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+		local unit = ...;
+		if unit == "player" then ATSW_SpellcastInterrupted(); end
+	elseif event == "TRAINER_CLOSED" then
 		ATSW_ResetPossibleItemCounts();
+		ATSW_RebuildRecipeItemMap();
+		ATSW_CreateTradeSkillList();
 		ATSW_CreateSkillListing();
-		if(ATSWFrame:IsVisible()) then ATSWFrame_Update(); end
-	elseif(event=="PLAYER_REGEN_ENABLED") then
-		atsw_incombat=false;
-	elseif(event=="PLAYER_REGEN_DISABLED") then
-		atsw_incombat=true;
-	elseif(event=="PLAYER_LOGOUT") then
+		if ATSWFrame:IsVisible() then ATSWFrame_Update(); end
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		atsw_incombat = false;
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		atsw_incombat = true;
+	elseif event == "PLAYER_LOGOUT" then
 		ATSW_SaveQueue(false);
-	elseif(event=="UI_ERROR_MESSAGE") then
-		if(ATSWFrame:IsVisible()) then
-			if(arg1==INVENTORY_FULL) then
-				ATSW_SpellcastStop();
-				ATSW_SpellcastInterrupted();
-			end
-			if(string.find(arg1,string.sub(SPELL_FAILED_REAGENTS,1,string.len(SPELL_FAILED_REAGENTS)-2),1,true)~=nil) then
-				ATSW_SpellcastStop();
-				ATSW_SpellcastInterrupted();
-			end
-			if(string.find(arg1,string.sub(SPELL_FAILED_REQUIRES_SPELL_FOCUS,1,string.len(SPELL_FAILED_REQUIRES_SPELL_FOCUS)-4),1,true)~=nil) then
-				ATSW_SpellcastStop();
-				ATSW_SpellcastInterrupted();
+	elseif event == "UI_ERROR_MESSAGE" then
+		if ATSWFrame:IsVisible() then
+			local _, msg = ...;
+			if msg then
+				if msg == ERR_INV_FULL or msg == INVENTORY_FULL then
+					ATSW_SpellcastStop();
+					ATSW_SpellcastInterrupted();
+				elseif SPELL_FAILED_REAGENTS and string.find(msg, string.sub(SPELL_FAILED_REAGENTS, 1, math.max(1, string.len(SPELL_FAILED_REAGENTS) - 2)), 1, true) then
+					ATSW_SpellcastStop();
+					ATSW_SpellcastInterrupted();
+				elseif SPELL_FAILED_REQUIRES_SPELL_FOCUS and string.find(msg, string.sub(SPELL_FAILED_REQUIRES_SPELL_FOCUS, 1, math.max(1, string.len(SPELL_FAILED_REQUIRES_SPELL_FOCUS) - 4)), 1, true) then
+					ATSW_SpellcastStop();
+					ATSW_SpellcastInterrupted();
+				end
 			end
 		end
 	end
 end
 
 function ATSW_AdjustFrame()
-	if(atsw_oldmode) then
-		ATSWHeaderSortButton:Hide();
-		ATSWInvSlotDropDown:Hide();
-		ATSWSubClassDropDown:Hide();
-		ATSWExpandButtonFrame:Hide();
-		ATSWCreateButton:Hide();
-		ATSWQueueButton:Hide();
-		ATSWCreateAllButton:Hide();
-		ATSWQueueAllButton:Hide();
-		ATSWDecrementButton:Hide();
-		ATSWInputBox:Hide();
-		ATSWIncrementButton:Hide();
-		ATSWQueueStartStopButton:Hide();
-		ATSWQueueDeleteButton:Hide();
-		ATSWReagentsButton:Hide();
-		ATSWHorizontalBarLeft:Hide();
-		ATSWHorizontalBarLeft2:Hide();
-		ATSWHorizontalBarLeftAddon:Hide();
-		ATSWHorizontalBarLeft2Addon:Hide();
+	ATSWHeaderSortButton:Show();
+	ATSWInvSlotDropDown:Show();
+	ATSWSubClassDropDown:Show();
+	ATSWExpandButtonFrame:Show();
+	ATSWCreateButton:Show();
+	ATSWQueueButton:Show();
+	ATSWCreateAllButton:Show();
+	ATSWQueueAllButton:Show();
+	ATSWDecrementButton:Show();
+	ATSWInputBox:Show();
+	ATSWIncrementButton:Show();
+	ATSWQueueStartStopButton:Show();
+	ATSWQueueDeleteButton:Show();
+	ATSWReagentsButton:Show();
+	ATSWHorizontalBarLeft:Show();
+	ATSWHorizontalBarLeft2:Show();
+	ATSWHorizontalBarLeftAddon:Show();
+	ATSWHorizontalBarLeft2Addon:Show();
 
-		ATSWEnchantButton:Show();
-		ATSWReagentLabel:SetPoint("TOPLEFT", "ATSWFrame", "TOPLEFT" , 380, -180);
-		ATSWCraftDescription:Show();
-	else
-		ATSWHeaderSortButton:Show();
-		ATSWInvSlotDropDown:Show();
-		ATSWSubClassDropDown:Show();
-		ATSWExpandButtonFrame:Show();
-		ATSWCreateButton:Show();
-		ATSWQueueButton:Show();
-		ATSWCreateAllButton:Show();
-		ATSWQueueAllButton:Show();
-		ATSWDecrementButton:Show();
-		ATSWInputBox:Show();
-		ATSWIncrementButton:Show();
-		ATSWQueueStartStopButton:Show();
-		ATSWQueueDeleteButton:Show();
-		ATSWReagentsButton:Show();
-		ATSWHorizontalBarLeft:Show();
-		ATSWHorizontalBarLeft2:Show();
-		ATSWHorizontalBarLeftAddon:Show();
-		ATSWHorizontalBarLeft2Addon:Show();
-
-		ATSWEnchantButton:Hide();
-		ATSWReagentLabel:SetPoint("TOPLEFT", "ATSWFrame", "TOPLEFT" , 380, -136);
-		ATSWCraftDescription:Hide();
-	end
+	ATSWEnchantButton:Hide();
+	ATSWReagentLabel:SetPoint("TOPLEFT", ATSWFrame, "TOPLEFT", 380, -136);
+	ATSWCraftDescription:Hide();
 end
 
 function ATSW_SortTradeSkills()
-	local tradeskills={};
-	ExpandTradeSkillSubClass(0);
-	local numTradeSkills=ATSW_GetNumTradeSkills();
-
-	for i=1,numTradeSkills,1 do
-		local skillName, skillType, numAvailable, isExpanded = ATSW_GetTradeSkillInfo(i);
-		if(skillType~="header") then
-			local skillTypeNumber=0;
-			if(skillType=="easy") then skillTypeNumber=1; end
-			if(skillType=="medium") then skillTypeNumber=2; end
-			if(skillType=="optimal") then skillTypeNumber=3; end
-			table.insert(tradeskills,{name=skillName,id=i,skilltype=skillTypeNumber});
-		end
+	local tradeskills = {};
+	for i = 1, #atsw_tradeskilllist, 1 do
+		local entry = atsw_tradeskilllist[i];
+		local skillTypeNumber = 0;
+		if entry.type == "easy" then skillTypeNumber = 1; end
+		if entry.type == "medium" then skillTypeNumber = 2; end
+		if entry.type == "optimal" then skillTypeNumber = 3; end
+		table.insert(tradeskills, { name = entry.name, id = entry.recipeID, skilltype = skillTypeNumber });
 	end
 
-	atsw_tradeskillid={};
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="name") then
-		table.sort(tradeskills,ATSW_CompareName);
-		for i=1,table.getn(tradeskills),1 do
-			table.insert(atsw_tradeskillid,tradeskills[i].id);
+	atsw_tradeskillid = {};
+	local playerName = UnitName("player");
+	if atsw_orderby[playerName][atsw_selectedskill] == "name" then
+		table.sort(tradeskills, ATSW_CompareName);
+		for i = 1, #tradeskills, 1 do
+			table.insert(atsw_tradeskillid, tradeskills[i].id);
+		end
+	elseif atsw_orderby[playerName][atsw_selectedskill] == "difficulty" then
+		table.sort(tradeskills, ATSW_CompareDifficulty);
+		for i = 1, #tradeskills, 1 do
+			table.insert(atsw_tradeskillid, tradeskills[i].id);
 		end
 	end
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="difficulty") then
-		table.sort(tradeskills,ATSW_CompareDifficulty);
-		for i=1,table.getn(tradeskills),1 do
-			table.insert(atsw_tradeskillid,tradeskills[i].id);
-		end
-	end
-	atsw_is_sorted=true;
+	atsw_is_sorted = true;
 end
 
-function ATSW_CompareName(i,j)
+function ATSW_CompareName(i, j)
 	return string.lower(i.name) < string.lower(j.name);
 end
 
-function ATSW_CompareDifficulty(i,j)
-	return string.lower(i.skilltype) > string.lower(j.skilltype);
+function ATSW_CompareDifficulty(i, j)
+	if i.skilltype == j.skilltype then
+		return string.lower(i.name) < string.lower(j.name);
+	end
+	return i.skilltype > j.skilltype;
 end
 
 function ATSW_OrderBy(order)
-	atsw_orderby[UnitName("player")][atsw_selectedskill]=order;
-	atsw_is_sorted=false;
+	atsw_orderby[UnitName("player")][atsw_selectedskill] = order;
+	atsw_is_sorted = false;
 	ATSW_CreateSkillListing();
 	ATSWFrame_Update();
 end
 
 function ATSWFrame_Update()
-	if(not ATSWFrame:IsVisible()) then return; end
-	if(type(atsw_orderby)~="table") then atsw_orderby={}; end
-	if(not atsw_orderby[UnitName("player")]) then atsw_orderby[UnitName("player")]={}; end
-	if(not atsw_orderby[UnitName("player")][atsw_selectedskill]) then atsw_orderby[UnitName("player")][atsw_selectedskill]="nothing"; end
-	if(atsw_oldmode and atsw_orderby[UnitName("player")][atsw_selectedskill]=="nothing") then 
-		atsw_orderby[UnitName("player")][atsw_selectedskill]="name";
+	if not ATSWFrame:IsVisible() then return; end
+	local playerName = UnitName("player");
+	if type(atsw_orderby) ~= "table" then atsw_orderby = {}; end
+	if not atsw_orderby[playerName] then atsw_orderby[playerName] = {}; end
+	if not atsw_orderby[playerName][atsw_selectedskill] then
+		atsw_orderby[playerName][atsw_selectedskill] = "nothing";
 	end
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="name") then
-		ATSWHeaderSortButton:SetChecked(false);
-		ATSWNameSortButton:SetChecked(true);
-		ATSWDifficultySortButton:SetChecked(false);
-		ATSWCustomSortButton:SetChecked(false);
-	elseif(atsw_orderby[UnitName("player")][atsw_selectedskill]=="difficulty") then
-		ATSWHeaderSortButton:SetChecked(false);
-		ATSWNameSortButton:SetChecked(false);
-		ATSWDifficultySortButton:SetChecked(true);
-		ATSWCustomSortButton:SetChecked(false);
-	elseif(atsw_orderby[UnitName("player")][atsw_selectedskill]=="custom") then
-		ATSWHeaderSortButton:SetChecked(false);
-		ATSWNameSortButton:SetChecked(false);
-		ATSWDifficultySortButton:SetChecked(false);
-		ATSWCustomSortButton:SetChecked(true);
-	else
-		ATSWHeaderSortButton:SetChecked(true);
-		ATSWNameSortButton:SetChecked(false);
-		ATSWDifficultySortButton:SetChecked(false);
-		ATSWCustomSortButton:SetChecked(false);
-	end
-	for i=1,ATSW_TRADE_SKILLS_DISPLAYED,1 do
-		getglobal("ATSWSkill"..i):Hide();
-	end
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="nothing" or atsw_orderby[UnitName("player")][atsw_selectedskill]=="custom") then
-		ATSWExpandButtonFrame:Show();
-		local numTradeSkills=table.getn(atsw_skilllisting);
-		local skillOffset=FauxScrollFrame_GetOffset(ATSWListScrollFrame);
 
-		if(numTradeSkills==0) then
-			ATSWFrameTitleText:SetText(format(TEXT(TRADE_SKILL_TITLE), ATSW_GetTradeSkillLine()).." - "..ATSW_VERSION);
+	local sortMode = atsw_orderby[playerName][atsw_selectedskill];
+	ATSWHeaderSortButton:SetChecked(sortMode == "nothing");
+	ATSWNameSortButton:SetChecked(sortMode == "name");
+	ATSWDifficultySortButton:SetChecked(sortMode == "difficulty");
+	ATSWCustomSortButton:SetChecked(sortMode == "custom");
+
+	for i = 1, ATSW_TRADE_SKILLS_DISPLAYED, 1 do
+		_G["ATSWSkill" .. i]:Hide();
+	end
+
+	if sortMode == "nothing" or sortMode == "custom" then
+		ATSWExpandButtonFrame:Show();
+		local numTradeSkills = #atsw_skilllisting;
+		local skillOffset = ATSW_FauxScrollFrame_GetOffset(ATSWListScrollFrame);
+
+		if numTradeSkills == 0 then
+			ATSWFrameTitleText:SetText(ATSW_FormatWindowTitle(ATSW_GetTradeSkillLine()));
 			ATSWSkillName:Hide();
 			ATSWSkillIcon:Hide();
 			ATSWRequirementLabel:Hide();
 			ATSWCollapseAllButton:Disable();
-			for i=1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
-				getglobal("ATSWReagent"..i):Hide();
+			for i = 1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
+				_G["ATSWReagent" .. i]:Hide();
 			end
 		else
 			ATSWSkillName:Show();
@@ -664,105 +834,114 @@ function ATSWFrame_Update()
 			ATSWCollapseAllButton:Enable();
 		end
 
-		FauxScrollFrame_Update(ATSWListScrollFrame, numTradeSkills, ATSW_TRADE_SKILLS_DISPLAYED, ATSW_TRADE_SKILL_HEIGHT, nil, nil, nil, ATSWHighlightFrame, 293, 316);
+		ATSW_FauxScrollFrame_Update(ATSWListScrollFrame, numTradeSkills, ATSW_TRADE_SKILLS_DISPLAYED, ATSW_TRADE_SKILL_HEIGHT, nil, nil, nil, ATSWHighlightFrame, 293, 316);
 		ATSWHighlightFrame:Hide();
-		local jumped=1;
-		for i=1,ATSW_TRADE_SKILLS_DISPLAYED,1 do
-			local skillName, skillType, numAvailable, isExpanded;
+
+		local jumped = 1;
+		for i = 1, ATSW_TRADE_SKILLS_DISPLAYED, 1 do
+			local skillName, skillType, numAvailable, isExpanded, recipeID;
 			local skillIndex;
 			repeat
-				skillIndex=skillOffset+jumped;
-				if(skillIndex>numTradeSkills) then
-					skillName=nil;
+				skillIndex = skillOffset + jumped;
+				if skillIndex > numTradeSkills then
+					skillName = nil;
 				else
-					skillName = atsw_skilllisting[skillIndex].name;
-					skillType = atsw_skilllisting[skillIndex].type;
-					isExpanded = atsw_skilllisting[skillIndex].expanded;
+					local row = atsw_skilllisting[skillIndex];
+					skillName = row.name;
+					skillType = row.type;
+					isExpanded = row.expanded;
+					recipeID = row.recipeID or row.id;
 				end
-				jumped=jumped+1;
-			until ((skillName and ATSW_Filter(skillName)==true and ATSW_FilterInvSlot(skillName) and ATSW_FilterSubClass(skillName)) or skillIndex>numTradeSkills or skillType=="header");
-			if(skillName) then numAvailable=ATSW_GetNumItemsPossible(skillName); end
-			local skillButton=getglobal("ATSWSkill"..i);
-			if(skillIndex<=numTradeSkills) then
-				if(ATSWListScrollFrame:IsVisible()) then
+				jumped = jumped + 1;
+			until ((skillName and ATSW_Filter(skillName, recipeID) == true and ATSW_FilterInvSlot(skillName) and ATSW_FilterSubClass(skillName)) or skillIndex > numTradeSkills or skillType == "header");
+
+			if skillName and skillType ~= "header" then
+				numAvailable = ATSW_GetNumItemsPossible(recipeID or skillName);
+			else
+				numAvailable = 0;
+			end
+
+			local skillButton = _G["ATSWSkill" .. i];
+			if skillIndex <= numTradeSkills then
+				if ATSWListScrollFrame:IsVisible() then
 					skillButton:SetWidth(293);
 				else
 					skillButton:SetWidth(323);
 				end
-				local color=ATSWTypeColor[skillType];
-				if(color) then
-					skillButton:SetTextColor(color.r, color.g, color.b);
+				local color = ATSWTypeColor[skillType];
+				if color then
+					ATSW_SetButtonTextColor(skillButton, color.r, color.g, color.b);
 				end
-				
-				if(atsw_skilllisting[skillIndex] and atsw_skilllisting[skillIndex].id) then
-					skillButton:SetID(atsw_skilllisting[skillIndex].id);
+
+				if atsw_skilllisting[skillIndex] and recipeID then
+					skillButton:SetID(recipeID);
+					skillButton.recipeID = recipeID;
+					skillButton.skillType = skillType;
 					skillButton:Enable();
 				else
 					skillButton:SetDisabledTexture("");
 					skillButton:Disable();
-					skillButton:SetText("DELETED: "..skillName);
-					skillType="notfound";
+					skillButton:SetText("DELETED: " .. (skillName or ""));
+					skillType = "notfound";
 				end
+
 				skillButton:Show();
-				if(skillType=="header") then
+				if skillType == "header" then
 					skillButton:SetText(skillName);
-					if(isExpanded) then
+					if isExpanded then
 						skillButton:SetNormalTexture("Interface\\Buttons\\UI-MinusButton-Up");
 					else
 						skillButton:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up");
 					end
-					getglobal("ATSWSkill"..i.."Highlight"):SetTexture("Interface\\Buttons\\UI-PlusButton-Hilight");
-					getglobal("ATSWSkill"..i):UnlockHighlight();
-				elseif(skillType~="notfound") then
-					if(not skillName)then
-						return;
-					end
+					_G["ATSWSkill" .. i .. "Highlight"]:SetTexture("Interface\\Buttons\\UI-PlusButton-Hilight");
+					skillButton:UnlockHighlight();
+				elseif skillType ~= "notfound" then
+					if not skillName then return; end
 					skillButton:SetNormalTexture("");
-					getglobal("ATSWSkill"..i.."Highlight"):SetTexture("");
-					if(atsw_multicount==true) then
-						if ( numAvailable == 0 ) then
-							skillButton:SetText(" "..skillName);
+					_G["ATSWSkill" .. i .. "Highlight"]:SetTexture("");
+					if atsw_multicount == true then
+						if numAvailable == 0 then
+							skillButton:SetText(" " .. skillName);
 						else
-							skillButton:SetText(" "..skillName.." ["..numAvailable.."]");
+							skillButton:SetText(" " .. skillName .. " [" .. numAvailable .. "]");
 						end
 					else
-						local numAvailableString=ATSW_GetNumItemsPossibleWithInventory(skillName).."/"..numAvailable;
-						if ( numAvailableString == "0/0" ) then
-							skillButton:SetText(" "..skillName);
+						local numAvailableString = ATSW_GetNumItemsPossibleWithInventory(recipeID or skillName) .. "/" .. numAvailable;
+						if numAvailableString == "0/0" then
+							skillButton:SetText(" " .. skillName);
 						else
-							skillButton:SetText(" "..skillName.." ["..numAvailableString.."]");
+							skillButton:SetText(" " .. skillName .. " [" .. numAvailableString .. "]");
 						end
 					end
-					
-					if(ATSW_GetTradeSkillSelectionIndex()==atsw_skilllisting[skillIndex].id) then
-						ATSWHighlightFrame:SetPoint("TOPLEFT", "ATSWSkill"..i, "TOPLEFT", 0, 0);
+
+					if ATSW_GetTradeSkillSelectionIndex() == recipeID then
+						ATSWHighlightFrame:SetPoint("TOPLEFT", skillButton, "TOPLEFT", 0, 0);
 						ATSWHighlightFrame:Show();
 						ATSWFrame.numAvailable = numAvailable;
-						getglobal("ATSWSkill"..i):LockHighlight();
+						skillButton:LockHighlight();
 					else
-						getglobal("ATSWSkill"..i):UnlockHighlight();
+						skillButton:UnlockHighlight();
 					end
-				end			
+				end
 			else
 				skillButton:Hide();
 			end
 		end
-	end
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="name" or atsw_orderby[UnitName("player")][atsw_selectedskill]=="difficulty") then
+	else
 		ATSWExpandButtonFrame:Hide();
-		atsw_updating=true;
-		if(atsw_is_sorted==false) then ATSW_SortTradeSkills(); end
-		local numTradeSkills=table.getn(atsw_tradeskillid);
-		local skillOffset=FauxScrollFrame_GetOffset(ATSWListScrollFrame);
+		atsw_updating = true;
+		if atsw_is_sorted == false then ATSW_SortTradeSkills(); end
+		local numTradeSkills = #atsw_tradeskillid;
+		local skillOffset = ATSW_FauxScrollFrame_GetOffset(ATSWListScrollFrame);
 
-		if(numTradeSkills==0) then
-			ATSWFrameTitleText:SetText(format(TEXT(TRADE_SKILL_TITLE), ATSW_GetTradeSkillLine()).." - "..ATSW_VERSION);
+		if numTradeSkills == 0 then
+			ATSWFrameTitleText:SetText(ATSW_FormatWindowTitle(ATSW_GetTradeSkillLine()));
 			ATSWSkillName:Hide();
 			ATSWSkillIcon:Hide();
 			ATSWRequirementLabel:Hide();
 			ATSWCollapseAllButton:Disable();
-			for i=1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
-				getglobal("ATSWReagent"..i):Hide();
+			for i = 1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
+				_G["ATSWReagent" .. i]:Hide();
 			end
 		else
 			ATSWSkillName:Show();
@@ -770,200 +949,198 @@ function ATSWFrame_Update()
 			ATSWCollapseAllButton:Enable();
 		end
 
-		FauxScrollFrame_Update(ATSWListScrollFrame, numTradeSkills, ATSW_TRADE_SKILLS_DISPLAYED, ATSW_TRADE_SKILL_HEIGHT, nil, nil, nil, ATSWHighlightFrame, 293, 316);
+		ATSW_FauxScrollFrame_Update(ATSWListScrollFrame, numTradeSkills, ATSW_TRADE_SKILLS_DISPLAYED, ATSW_TRADE_SKILL_HEIGHT, nil, nil, nil, ATSWHighlightFrame, 293, 316);
 		ATSWHighlightFrame:Hide();
-		local jumped=1;
-		for i=1,ATSW_TRADE_SKILLS_DISPLAYED,1 do
-			local skillName, skillType, numAvailable, isExpanded, craftSubSpellName;
-			local skillIndex;
+
+		local jumped = 1;
+		for i = 1, ATSW_TRADE_SKILLS_DISPLAYED, 1 do
+			local skillName, skillType, numAvailable;
+			local recipeID;
 			repeat
-				skillIndex=atsw_tradeskillid[skillOffset+jumped];
-				if(skillIndex==nil) then
-					skillName=nil;
-				else	
-					skillName, skillType, numAvailable, isExpanded = ATSW_GetTradeSkillInfo(skillIndex);
+				recipeID = atsw_tradeskillid[skillOffset + jumped];
+				if recipeID == nil then
+					skillName = nil;
+				else
+					skillName, skillType = ATSW_GetTradeSkillInfo(recipeID);
 				end
-				jumped=jumped+1;
-			until (((skillName and ATSW_Filter(skillName)==true and ATSW_FilterInvSlot(skillName) and ATSW_FilterSubClass(skillName)) or skillIndex==nil) and skillType~="header");
-			if(skillIndex) then
-				skillName, skillType, numAvailable, isExpanded = ATSW_GetTradeSkillInfo(skillIndex);
-				if(skillName) then numAvailable=ATSW_GetNumItemsPossible(skillName); end
-				local skillButton=getglobal("ATSWSkill"..i);
-				if(ATSWListScrollFrame:IsVisible()) then
+				jumped = jumped + 1;
+			until (((skillName and ATSW_Filter(skillName, recipeID) == true and ATSW_FilterInvSlot(skillName) and ATSW_FilterSubClass(skillName)) or recipeID == nil) and skillType ~= "header");
+
+			if recipeID then
+				skillName, skillType = ATSW_GetTradeSkillInfo(recipeID);
+				if skillName then numAvailable = ATSW_GetNumItemsPossible(recipeID); else numAvailable = 0; end
+				local skillButton = _G["ATSWSkill" .. i];
+				if ATSWListScrollFrame:IsVisible() then
 					skillButton:SetWidth(293);
 				else
 					skillButton:SetWidth(323);
 				end
-				local color=ATSWTypeColor[skillType];
-				if(color) then
-					skillButton:SetTextColor(color.r, color.g, color.b);
+				local color = ATSWTypeColor[skillType];
+				if color then
+					ATSW_SetButtonTextColor(skillButton, color.r, color.g, color.b);
 				end
-				
-				skillButton:SetID(skillIndex);
+
+				skillButton:SetID(recipeID);
+				skillButton.recipeID = recipeID;
+				skillButton.skillType = skillType;
 				skillButton:Show();
-				if(skillType=="header") then
-					skillButton:SetText(skillName);
-					if(isExpanded) then
-						skillButton:SetNormalTexture("Interface\\Buttons\\UI-MinusButton-Up");
+
+				if not skillName then return; end
+				skillButton:SetNormalTexture("");
+				_G["ATSWSkill" .. i .. "Highlight"]:SetTexture("");
+				if atsw_multicount == true then
+					if numAvailable == 0 then
+						skillButton:SetText(" " .. skillName);
 					else
-						skillButton:SetNormalTexture("Interface\\Buttons\\UI-PlusButton-Up");
+						skillButton:SetText(" " .. skillName .. " [" .. numAvailable .. "]");
 					end
-					getglobal("ATSWSkill"..i.."Highlight"):SetTexture("Interface\\Buttons\\UI-PlusButton-Hilight");
-					getglobal("ATSWSkill"..i):UnlockHighlight();
 				else
-					if(not skillName)then
-						return;
-					end
-					skillButton:SetNormalTexture("");
-					getglobal("ATSWSkill"..i.."Highlight"):SetTexture("");
-					if(atsw_multicount==true) then
-						if ( numAvailable == 0 ) then
-							skillButton:SetText(" "..skillName);
-						else
-							skillButton:SetText(" "..skillName.." ["..numAvailable.."]");
-						end
+					local numAvailableString = ATSW_GetNumItemsPossibleWithInventory(recipeID) .. "/" .. numAvailable;
+					if numAvailableString == "0/0" then
+						skillButton:SetText(" " .. skillName);
 					else
-						local numAvailableString=ATSW_GetNumItemsPossibleWithInventory(skillName).."/"..numAvailable;
-						if ( numAvailableString == "0/0" ) then
-							skillButton:SetText(" "..skillName);
-						else
-							skillButton:SetText(" "..skillName.." ["..numAvailableString.."]");
-						end
+						skillButton:SetText(" " .. skillName .. " [" .. numAvailableString .. "]");
 					end
-					
-					if(ATSW_GetTradeSkillSelectionIndex()==skillIndex) then
-						ATSWHighlightFrame:SetPoint("TOPLEFT", "ATSWSkill"..i, "TOPLEFT", 0, 0);
-						ATSWHighlightFrame:Show();
-						ATSWFrame.numAvailable = numAvailable;
-						getglobal("ATSWSkill"..i):LockHighlight();
-					else
-						getglobal("ATSWSkill"..i):UnlockHighlight();
-					end
+				end
+
+				if ATSW_GetTradeSkillSelectionIndex() == recipeID then
+					ATSWHighlightFrame:SetPoint("TOPLEFT", skillButton, "TOPLEFT", 0, 0);
+					ATSWHighlightFrame:Show();
+					ATSWFrame.numAvailable = numAvailable;
+					skillButton:LockHighlight();
+				else
+					skillButton:UnlockHighlight();
 				end
 			end
 		end
-		atsw_updating=false;
+		atsw_updating = false;
 	end
 end
 
-function ATSWSkillButton_OnClick(button)
-	if(button=="LeftButton") then
-		ATSWFrame_SetSelection(this:GetID(),true);
+function ATSWSkillButton_OnClick(self, button)
+	if button == "LeftButton" then
+		ATSWFrame_SetSelection(self:GetID(), true);
 		ATSWFrame_Update();
 	end
 end
 
-function ATSWFrame_SetSelection(id,wasClicked)
-	local skillName, skillType, numAvailable;
-	local listpos=ATSW_GetSkillListingPos(id);
-	if(atsw_skilllisting[listpos]) then
+function ATSWFrame_SetSelection(id, wasClicked)
+	local skillName, skillType;
+	local listpos = ATSW_GetSkillListingPos(id);
+	if listpos ~= -1 and atsw_skilllisting[listpos] then
 		skillName = atsw_skilllisting[listpos].name;
 		skillType = atsw_skilllisting[listpos].type;
+	elseif atsw_tradeskillByRecipeID[id] then
+		skillName = atsw_tradeskillByRecipeID[id].name;
+		skillType = atsw_tradeskillByRecipeID[id].type;
 	else
-		skillName=nil;
+		skillName = nil;
 	end
-	if(skillName) then numAvailable=ATSW_GetNumItemsPossible(skillName); end
-	if(IsShiftKeyDown() and skillName~=nil and wasClicked~=nil) then
-		if(arg1=="LeftButton" and (ChatFrameEditBox:IsVisible() or WIM_EditBoxInFocus~=nil)) then
-			ATSW_AddTradeSkillReagentLinksToChatFrame(skillName);
+
+	if IsShiftKeyDown() and skillName ~= nil and wasClicked ~= nil then
+		local editBox = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow();
+		if (editBox and editBox:IsVisible()) or WIM_EditBoxInFocus ~= nil then
+			ATSW_AddTradeSkillReagentLinksToChatFrame(id);
 		end
 	end
+
 	ATSWHighlightFrame:Show();
-	if(skillType=="header") then
+	if skillType == "header" then
 		ATSWHighlightFrame:Hide();
-		if(atsw_skilllisting[listpos].expanded) then
-			ATSW_SetHeaderExpanded(id,false);
+		if atsw_skilllisting[listpos] and atsw_skilllisting[listpos].expanded then
+			ATSW_SetHeaderExpanded(id, false);
 		else
-			ATSW_SetHeaderExpanded(id,true);
+			ATSW_SetHeaderExpanded(id, true);
 		end
 		ATSWFrame_Update();
 		return;
 	end
-	ATSWFrame.selectedSkillName=skillName;
-	ATSWFrame.selectedSkill = id;
-	ATSW_SelectTradeSkill(id);
 
-	if(ATSW_GetTradeSkillSelectionIndex()>ATSW_GetNumTradeSkills())then
+	if not atsw_tradeskillByRecipeID[id] then
 		return;
 	end
-	local color=ATSWTypeColor[skillType];
-	if(color) then
+
+	ATSWFrame.selectedSkillName = skillName;
+	ATSWFrame.selectedSkill = id;
+	ATSWFrame.selectedRecipeID = id;
+	ATSW_SelectTradeSkill(id);
+
+	local color = ATSWTypeColor[skillType];
+	if color then
 		ATSWHighlight:SetVertexColor(color.r, color.g, color.b);
 	end
 
-	-- General Info
 	local skillLineName, skillLineRank, skillLineMaxRank = ATSW_GetTradeSkillLine();
-	ATSWFrameTitleText:SetText(format(TEXT(TRADE_SKILL_TITLE), skillLineName).." - "..ATSW_VERSION);
-	-- Set statusbar info
+	ATSWFrameTitleText:SetText(ATSW_FormatWindowTitle(skillLineName));
 	ATSWRankFrameSkillName:SetText(skillLineName);
 	ATSWRankFrame:SetStatusBarColor(0.0, 0.0, 1.0, 0.5);
 	ATSWRankFrameBackground:SetVertexColor(0.0, 0.0, 0.75, 0.5);
-	ATSWRankFrame:SetMinMaxValues(0, skillLineMaxRank);
+	ATSWRankFrame:SetMinMaxValues(0, math.max(1, skillLineMaxRank));
 	ATSWRankFrame:SetValue(skillLineRank);
-	ATSWRankFrameSkillRank:SetText(skillLineRank.."/"..skillLineMaxRank);
+	ATSWRankFrameSkillRank:SetText(skillLineRank .. "/" .. skillLineMaxRank);
 
-	ATSWSkillName:SetText(skillName);
-	if(atsw_oldmode and GetCraftDescription(id)) then
-		ATSWCraftDescription:SetText(GetCraftDescription(id));
-	end
-	if(ATSW_GetTradeSkillCooldown(id)) then
-		ATSWSkillCooldown:SetText(COOLDOWN_REMAINING.." "..SecondsToTime(ATSW_GetTradeSkillCooldown(id)));
+	ATSWSkillName:SetText(skillName or "");
+	local cd = ATSW_GetTradeSkillCooldown(id);
+	if cd then
+		ATSWSkillCooldown:SetText((COOLDOWN_REMAINING or "Cooldown:") .. " " .. SecondsToTime(cd));
 	else
 		ATSWSkillCooldown:SetText("");
 	end
+
 	ATSWSkillIcon:SetNormalTexture(ATSW_GetTradeSkillIcon(id));
-	local minMade,maxMade = ATSW_GetTradeSkillNumMade(id);
-	if(maxMade>1) then
-		if(minMade==maxMade) then
+	local minMade, maxMade = ATSW_GetTradeSkillNumMade(id);
+	if maxMade > 1 then
+		if minMade == maxMade then
 			ATSWSkillIconCount:SetText(minMade);
 		else
-			ATSWSkillIconCount:SetText(minMade.."-"..maxMade);
+			ATSWSkillIconCount:SetText(minMade .. "-" .. maxMade);
 		end
-		if(ATSWSkillIconCount:GetWidth()>39) then
-			ATSWSkillIconCount:SetText("~"..floor((minMade + maxMade)/2));
+		if ATSWSkillIconCount:GetWidth() > 39 then
+			ATSWSkillIconCount:SetText("~" .. math.floor((minMade + maxMade) / 2));
 		end
 	else
 		ATSWSkillIconCount:SetText("");
 	end
-	
-	local creatable = 1;
-	local numReagents = ATSW_GetTradeSkillNumReagents(id);
-	for i=1, numReagents, 1 do
-		local reagentName, reagentTexture, reagentCount, playerReagentCount = ATSW_GetTradeSkillReagentInfo(id, i);
-		local reagent = getglobal("ATSWReagent"..i);
-		local name = getglobal("ATSWReagent"..i.."Name");
-		local count = getglobal("ATSWReagent"..i.."Count");
-		if(not reagentName or not reagentTexture) then
+
+	local reagents = ATSW_API.GetRecipeReagents(id);
+	local numReagents = #reagents;
+	for i = 1, math.min(numReagents, ATSW_MAX_TRADE_SKILL_REAGENTS), 1 do
+		local r = reagents[i];
+		local reagent = _G["ATSWReagent" .. i];
+		local icon = _G["ATSWReagent" .. i .. "IconTexture"];
+		local name = _G["ATSWReagent" .. i .. "Name"];
+		local count = _G["ATSWReagent" .. i .. "Count"];
+		if not r or not r.name or not r.texture then
 			reagent:Hide();
 		else
 			reagent:Show();
-			SetItemButtonTexture(reagent, reagentTexture);
-			name:SetText(reagentName);
-			-- Grayout items
-			if(playerReagentCount<reagentCount) then
-				SetItemButtonTextureVertexColor(reagent, 0.5, 0.5, 0.5);
+			reagent.itemID = r.itemID;
+			reagent.link = r.link;
+			if icon then
+				icon:SetTexture(r.texture);
+			end
+			name:SetText(r.name);
+			if r.playerCount < r.count then
+				if icon then icon:SetVertexColor(0.5, 0.5, 0.5); end
 				name:SetTextColor(GRAY_FONT_COLOR.r, GRAY_FONT_COLOR.g, GRAY_FONT_COLOR.b);
 			else
-				SetItemButtonTextureVertexColor(reagent, 1.0, 1.0, 1.0);
+				if icon then icon:SetVertexColor(1.0, 1.0, 1.0); end
 				name:SetTextColor(HIGHLIGHT_FONT_COLOR.r, HIGHLIGHT_FONT_COLOR.g, HIGHLIGHT_FONT_COLOR.b);
 			end
-			if(playerReagentCount>=100) then
-				playerReagentCount = "*";
+			local displayCount = r.playerCount;
+			if displayCount >= 100 then
+				displayCount = "*";
 			end
-			count:SetText(playerReagentCount.." /"..reagentCount);
+			count:SetText(displayCount .. " /" .. r.count);
 		end
 	end
-	local reagentToAnchorTo = numReagents;
-	if((numReagents > 0) and (mod(numReagents, 2)==0)) then
-		reagentToAnchorTo = reagentToAnchorTo - 1;
-	end
-	
-	for i=numReagents+1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
-		getglobal("ATSWReagent"..i):Hide();
+
+	for i = numReagents + 1, ATSW_MAX_TRADE_SKILL_REAGENTS, 1 do
+		_G["ATSWReagent" .. i]:Hide();
 	end
 
-	local spellFocus=BuildColoredListString(ATSW_GetTradeSkillTools(id));
-	if(spellFocus) then
+	local spellFocus = ATSW_GetTradeSkillTools(id);
+	if spellFocus then
 		ATSWRequirementLabel:Show();
 		ATSWRequirementText:SetText(spellFocus);
 	else
@@ -971,218 +1148,131 @@ function ATSWFrame_SetSelection(id,wasClicked)
 		ATSWRequirementText:SetText("");
 	end
 
-	if(creatable) then
-		ATSWCreateButton:Enable();
-		ATSWQueueButton:Enable();
-		ATSWCreateAllButton:Enable();
-		ATSWQueueAllButton:Enable();
-	else
-		ATSWCreateButton:Disable();
-		ATSWQueueButton:Disable();
-		ATSWCreateAllButton:Disable();
-		ATSWQueueAllButton:Disable();
-	end
+	ATSWCreateButton:Enable();
+	ATSWQueueButton:Enable();
+	ATSWCreateAllButton:Enable();
+	ATSWQueueAllButton:Enable();
+end
 
+-- SubClass (Category) and InvSlot filters using scanned 12.x recipe data (no protected API calls)
+atsw_currentinvslotfilter = {};
+atsw_invslotfilter = {};
+atsw_invslotfiltered = {};
+atsw_currentsubclassfilter = {};
+atsw_subclassfilter = {};
+atsw_subclassfiltered = {};
 
-
-	if(FRC_CraftFrame_SetSelection and FRC_TradeSkillFrame_SetSelection) then -- for Fizzwidgets ReagentCost
-		if(atsw_oldmode==false) then
-			local ATSW_Orig_TradeSkillFrame_SetSelection=FRC_Orig_TradeSkillFrame_SetSelection;
-			FRC_Orig_TradeSkillFrame_SetSelection=ATSW_NOP;
-			FRC_TradeSkillFrame_SetSelection(id);
-			FRC_Orig_TradeSkillFrame_SetSelection=ATSW_Orig_TradeSkillFrame_SetSelection;
-			ATSWReagentLabel:SetText(TradeSkillReagentLabel:GetText());
-		else
-			local ATSW_Orig_CraftFrame_SetSelection=FRC_Orig_CraftFrame_SetSelection;
-			FRC_Orig_CraftFrame_SetSelection=ATSW_NOP;
-			FRC_CraftFrame_SetSelection(id);
-			FRC_Orig_CraftFrame_SetSelection=ATSW_Orig_CraftFrame_SetSelection;
-			ATSWReagentLabel:SetText(CraftReagentLabel:GetText());
+function ATSW_GetCurrentSubClasses()
+	local seen = {};
+	local list = {};
+	for _, header in ipairs(atsw_tradeskillheaders) do
+		if header.name and not seen[header.name] then
+			seen[header.name] = true;
+			table.insert(list, header.name);
 		end
 	end
+	return list;
 end
 
-function ATSWSubClassDropDown_OnLoad()
-	UIDropDownMenu_Initialize(this, ATSWSubClassDropDown_Initialize);
-	UIDropDownMenu_SetWidth(120);
-	UIDropDownMenu_SetSelectedID(ATSWSubClassDropDown, 1);
+function ATSW_GetCurrentInvSlots()
+	local seen = {};
+	local list = {};
+	for _, entry in ipairs(atsw_tradeskilllist) do
+		if entry.equipLoc and entry.equipLoc ~= "" then
+			local label = _G[entry.equipLoc] or entry.equipLoc;
+			if not seen[label] then
+				seen[label] = true;
+				table.insert(list, label);
+			end
+		end
+	end
+	table.sort(list);
+	return list;
 end
 
-function ATSWSubClassDropDown_OnShow()
-	UIDropDownMenu_Initialize(this, ATSWSubClassDropDown_Initialize);
-	if(atsw_currentsubclassfilter[atsw_selectedskill]==nil or atsw_currentsubclassfilter[atsw_selectedskill]==0) then
-		UIDropDownMenu_SetSelectedID(ATSWSubClassDropDown, 1);
+function ATSWSubClassDropDown_OnLoad(self)
+	ATSW_DropDown_Initialize(self, ATSWSubClassDropDown_Initialize);
+	ATSW_DropDown_SetWidth(self, 120);
+	ATSW_DropDown_SetSelectedID(self, 1);
+end
+
+function ATSWSubClassDropDown_OnShow(self)
+	ATSW_DropDown_Initialize(self, ATSWSubClassDropDown_Initialize);
+	if atsw_currentsubclassfilter[atsw_selectedskill] == nil or atsw_currentsubclassfilter[atsw_selectedskill] == 0 then
+		ATSW_DropDown_SetSelectedID(self, 1);
+		ATSW_DropDown_SetText(self, ALL_SUBCLASSES or "All Subclasses");
 	end
 end
 
-function ATSWSubClassDropDown_Initialize()
-	ATSWFilterFrame_LoadSubClasses(GetTradeSkillSubClasses());
-end
-
-function ATSWFilterFrame_LoadSubClasses(...)
-	local info = UIDropDownMenu_CreateInfo();
-	info.text = TEXT(ALL_SUBCLASSES);
+function ATSWSubClassDropDown_Initialize(self)
+	local subClasses = ATSW_GetCurrentSubClasses();
+	local info = ATSW_DropDown_CreateInfo();
+	info.text = ALL_SUBCLASSES or "All Subclasses";
 	info.func = ATSWSubClassDropDownButton_OnClick;
-	info.checked = false;
-	if(atsw_currentsubclassfilter[atsw_selectedskill] and atsw_currentsubclassfilter[atsw_selectedskill]==0) then info.checked=true; end
-	UIDropDownMenu_AddButton(info);
-	
-	local checked;
-	for i=1, select("#", ...), 1 do
-		if (atsw_currentsubclassfilter[atsw_selectedskill] and atsw_currentsubclassfilter[atsw_selectedskill]==0 and select("#", ...)>1) then
-			checked = nil;
-			UIDropDownMenu_SetText(TEXT(ALL_SUBCLASSES), ATSWSubClassDropDown);
-		else
-			if(atsw_currentsubclassfilter[atsw_selectedskill] and i==atsw_currentsubclassfilter[atsw_selectedskill]) then
-				checked=true;
-				UIDropDownMenu_SetText(select(i, ...), ATSWSubClassDropDown);
-			else
-				checked=false;
-			end
-		end
-		info.text = select(i, ...);
+	info.checked = (not atsw_currentsubclassfilter[atsw_selectedskill] or atsw_currentsubclassfilter[atsw_selectedskill] == 0);
+	ATSW_DropDown_AddButton(info);
+
+	for i, name in ipairs(subClasses) do
+		info = ATSW_DropDown_CreateInfo();
+		info.text = name;
 		info.func = ATSWSubClassDropDownButton_OnClick;
-		info.checked = checked;
-		UIDropDownMenu_AddButton(info);
+		info.checked = (atsw_currentsubclassfilter[atsw_selectedskill] == i);
+		ATSW_DropDown_AddButton(info);
 	end
 end
 
-function ATSWInvSlotDropDown_OnLoad()
-	UIDropDownMenu_Initialize(this, ATSWInvSlotDropDown_Initialize);
-	UIDropDownMenu_SetWidth(120);
-	UIDropDownMenu_SetSelectedID(ATSWInvSlotDropDown, 1);
+function ATSWInvSlotDropDown_OnLoad(self)
+	ATSW_DropDown_Initialize(self, ATSWInvSlotDropDown_Initialize);
+	ATSW_DropDown_SetWidth(self, 120);
+	ATSW_DropDown_SetSelectedID(self, 1);
 end
 
-function ATSWInvSlotDropDown_OnShow()
-	UIDropDownMenu_Initialize(this, ATSWInvSlotDropDown_Initialize);
-	if(atsw_currentinvslotfilter[atsw_selectedskill]==nil or atsw_currentinvslotfilter[atsw_selectedskill]==0) then
-		UIDropDownMenu_SetSelectedID(ATSWInvSlotDropDown, 1);
+function ATSWInvSlotDropDown_OnShow(self)
+	ATSW_DropDown_Initialize(self, ATSWInvSlotDropDown_Initialize);
+	if atsw_currentinvslotfilter[atsw_selectedskill] == nil or atsw_currentinvslotfilter[atsw_selectedskill] == 0 then
+		ATSW_DropDown_SetSelectedID(self, 1);
+		ATSW_DropDown_SetText(self, ALL_INVENTORY_SLOTS or "All Slots");
 	end
 end
 
-function ATSWInvSlotDropDown_Initialize()
-	ATSWFilterFrame_LoadInvSlots(GetTradeSkillInvSlots());
-end
-
-function ATSWFilterFrame_LoadInvSlots(...)
-	local info = UIDropDownMenu_CreateInfo();
-	info.text = TEXT(ALL_INVENTORY_SLOTS);
+function ATSWInvSlotDropDown_Initialize(self)
+	local invSlots = ATSW_GetCurrentInvSlots();
+	local info = ATSW_DropDown_CreateInfo();
+	info.text = ALL_INVENTORY_SLOTS or "All Slots";
 	info.func = ATSWInvSlotDropDownButton_OnClick;
-	info.checked = false;
-	if(atsw_currentinvslotfilter[atsw_selectedskill]==0) then info.checked=true; end
-	UIDropDownMenu_AddButton(info);
-	
-	local checked=false;
-	for i=1, select("#", ...), 1 do
-		if (atsw_currentinvslotfilter[atsw_selectedskill] and atsw_currentinvslotfilter[atsw_selectedskill]==0 and select("#", ...)>1) then
-			checked = false;
-			UIDropDownMenu_SetText(TEXT(ALL_INVENTORY_SLOTS), ATSWInvSlotDropDown);
-		else
-			if(atsw_currentinvslotfilter[atsw_selectedskill] and i==atsw_currentinvslotfilter[atsw_selectedskill]) then
-				checked=true;
-				UIDropDownMenu_SetText(select(i, ...), ATSWInvSlotDropDown);
-			else
-				checked=false;
-			end
-		end
-		info.text = select(i, ...);
+	info.checked = (not atsw_currentinvslotfilter[atsw_selectedskill] or atsw_currentinvslotfilter[atsw_selectedskill] == 0);
+	ATSW_DropDown_AddButton(info);
+
+	for i, name in ipairs(invSlots) do
+		info = ATSW_DropDown_CreateInfo();
+		info.text = name;
 		info.func = ATSWInvSlotDropDownButton_OnClick;
-		info.checked = checked;
-		UIDropDownMenu_AddButton(info);
+		info.checked = (atsw_currentinvslotfilter[atsw_selectedskill] == i);
+		ATSW_DropDown_AddButton(info);
 	end
 end
 
-function ATSWSubClassDropDownButton_OnClick()
-	UIDropDownMenu_SetSelectedID(ATSWSubClassDropDown, this:GetID());
-	if(this:GetID()==1) then
-		atsw_subclassfilter[atsw_selectedskill]=nil;
-		atsw_subclassfiltered[atsw_selectedskill]={};
-		atsw_currentsubclassfilter[atsw_selectedskill]=0;
-		ATSW_CreateSkillListing();
-		ATSWFrame_Update();
+function ATSWSubClassDropDownButton_OnClick(self)
+	local id = self:GetID();
+	ATSW_DropDown_SetSelectedID(ATSWSubClassDropDown, id);
+	if id == 1 then
+		atsw_subclassfilter[atsw_selectedskill] = nil;
+		atsw_subclassfiltered[atsw_selectedskill] = {};
+		atsw_currentsubclassfilter[atsw_selectedskill] = 0;
 	else
-		atsw_subclassfilter[atsw_selectedskill]=this:GetID()-1;
-		atsw_currentsubclassfilter[atsw_selectedskill]=atsw_subclassfilter[atsw_selectedskill];
-		SetTradeSkillSubClassFilter(this:GetID() - 1, 1, 1);
-	end
-end
-
-atsw_currentinvslotfilter={};
-atsw_invslotfilter={};
-atsw_invslotfiltered={};
-atsw_currentsubclassfilter={};
-atsw_subclassfilter={};
-atsw_subclassfiltered={};
-
-function ATSWInvSlotDropDownButton_OnClick()
-	UIDropDownMenu_SetSelectedID(ATSWInvSlotDropDown, this:GetID());
-	if(this:GetID()==1) then
-		atsw_invslotfilter[atsw_selectedskill]=nil;
-		atsw_invslotfiltered[atsw_selectedskill]={};
-		atsw_currentinvslotfilter[atsw_selectedskill]=0;
-		ATSW_CreateSkillListing();
-		ATSWFrame_Update();
-	else
-		atsw_invslotfilter[atsw_selectedskill]=this:GetID()-1;
-		atsw_currentinvslotfilter[atsw_selectedskill]=atsw_invslotfilter[atsw_selectedskill];
-		SetTradeSkillInvSlotFilter(this:GetID() - 1, 1, 1);
-	end
-end
-
-function ATSW_FilterInvSlot(skillName)
-	if(atsw_currentinvslotfilter[atsw_selectedskill]==0 or atsw_currentinvslotfilter[atsw_selectedskill]==nil) then 
-		return true; 
-	end
-	if(atsw_invslotfiltered[atsw_selectedskill][skillName]) then 
-		return true;
-	else
-		return false;
-	end	
-end
-
-function ATSW_FilterSubClass(skillName)
-	if(atsw_currentsubclassfilter[atsw_selectedskill]==0 or atsw_currentsubclassfilter[atsw_selectedskill]==nil) then 
-		return true; 
-	end
-	if(atsw_subclassfiltered[atsw_selectedskill][skillName]) then 
-		return true;
-	else
-		return false;
-	end	
-end
-
-function ATSWCollapseAllButton_OnClick()
-	if (this.collapsed) then
-		this.collapsed = nil;
-		if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="custom") then
-			if(atsw_customheaders[UnitName("player")]) then
-				if(atsw_customheaders[UnitName("player")][atsw_selectedskill]) then
-					for i=1,table.getn(atsw_customheaders[UnitName("player")][atsw_selectedskill]),1 do
-						atsw_customheaders[UnitName("player")][atsw_selectedskill][i].expanded=true;
+		local subClasses = ATSW_GetCurrentSubClasses();
+		local targetHeader = subClasses[id - 1];
+		atsw_currentsubclassfilter[atsw_selectedskill] = id - 1;
+		atsw_subclassfiltered[atsw_selectedskill] = {};
+		for _, header in ipairs(atsw_tradeskillheaders) do
+			if header.name == targetHeader then
+				atsw_subclassfiltered[atsw_selectedskill][header.name] = 1;
+				for _, listIdx in ipairs(header.list) do
+					local entry = atsw_tradeskilllist[listIdx];
+					if entry then
+						atsw_subclassfiltered[atsw_selectedskill][entry.name] = 1;
 					end
 				end
-			end
-			atsw_uncategorizedexpanded=true;
-		else
-			for i=1,table.getn(atsw_tradeskillheaders),1 do
-				atsw_tradeskillheaders[i].expanded=true;
-			end
-		end
-	else
-		this.collapsed = 1;
-		ATSWListScrollFrameScrollBar:SetValue(0);
-		if(atsw_orderby[UnitName("player")][atsw_selectedskill]=="custom") then
-			if(atsw_customheaders[UnitName("player")]) then
-				if(atsw_customheaders[UnitName("player")][atsw_selectedskill]) then
-					for i=1,table.getn(atsw_customheaders[UnitName("player")][atsw_selectedskill]),1 do
-						atsw_customheaders[UnitName("player")][atsw_selectedskill][i].expanded=false;
-					end
-				end
-			end
-			atsw_uncategorizedexpanded=false;
-		else
-			for i=1,table.getn(atsw_tradeskillheaders),1 do
-				atsw_tradeskillheaders[i].expanded=false;
 			end
 		end
 	end
@@ -1190,23 +1280,100 @@ function ATSWCollapseAllButton_OnClick()
 	ATSWFrame_Update();
 end
 
-atsw_queue={};
+function ATSWInvSlotDropDownButton_OnClick(self)
+	local id = self:GetID();
+	ATSW_DropDown_SetSelectedID(ATSWInvSlotDropDown, id);
+	if id == 1 then
+		atsw_invslotfilter[atsw_selectedskill] = nil;
+		atsw_invslotfiltered[atsw_selectedskill] = {};
+		atsw_currentinvslotfilter[atsw_selectedskill] = 0;
+	else
+		local invSlots = ATSW_GetCurrentInvSlots();
+		local targetSlot = invSlots[id - 1];
+		atsw_currentinvslotfilter[atsw_selectedskill] = id - 1;
+		atsw_invslotfiltered[atsw_selectedskill] = {};
+		for _, entry in ipairs(atsw_tradeskilllist) do
+			local label = entry.equipLoc and (_G[entry.equipLoc] or entry.equipLoc);
+			if label == targetSlot then
+				atsw_invslotfiltered[atsw_selectedskill][entry.name] = 1;
+			end
+		end
+	end
+	ATSW_CreateSkillListing();
+	ATSWFrame_Update();
+end
+
+function ATSW_FilterInvSlot(skillName)
+	if atsw_currentinvslotfilter[atsw_selectedskill] == 0 or atsw_currentinvslotfilter[atsw_selectedskill] == nil then
+		return true;
+	end
+	return atsw_invslotfiltered[atsw_selectedskill] and atsw_invslotfiltered[atsw_selectedskill][skillName] ~= nil;
+end
+
+function ATSW_FilterSubClass(skillName)
+	if atsw_currentsubclassfilter[atsw_selectedskill] == 0 or atsw_currentsubclassfilter[atsw_selectedskill] == nil then
+		return true;
+	end
+	return atsw_subclassfiltered[atsw_selectedskill] and atsw_subclassfiltered[atsw_selectedskill][skillName] ~= nil;
+end
+
+function ATSWCollapseAllButton_OnClick(self)
+	local playerName = UnitName("player");
+	if self.collapsed then
+		self.collapsed = nil;
+		if atsw_orderby[playerName][atsw_selectedskill] == "custom" then
+			if atsw_customheaders[playerName] and atsw_customheaders[playerName][atsw_selectedskill] then
+				for i = 1, #atsw_customheaders[playerName][atsw_selectedskill], 1 do
+					atsw_customheaders[playerName][atsw_selectedskill][i].expanded = true;
+				end
+			end
+			atsw_uncategorizedexpanded = true;
+		else
+			for i = 1, #atsw_tradeskillheaders, 1 do
+				atsw_tradeskillheaders[i].expanded = true;
+			end
+		end
+	else
+		self.collapsed = 1;
+		if ATSWListScrollFrameScrollBar then
+			ATSWListScrollFrameScrollBar:SetValue(0);
+		end
+		if atsw_orderby[playerName][atsw_selectedskill] == "custom" then
+			if atsw_customheaders[playerName] and atsw_customheaders[playerName][atsw_selectedskill] then
+				for i = 1, #atsw_customheaders[playerName][atsw_selectedskill], 1 do
+					atsw_customheaders[playerName][atsw_selectedskill][i].expanded = false;
+				end
+			end
+			atsw_uncategorizedexpanded = false;
+		else
+			for i = 1, #atsw_tradeskillheaders, 1 do
+				atsw_tradeskillheaders[i].expanded = false;
+			end
+		end
+	end
+	ATSW_CreateSkillListing();
+	ATSWFrame_Update();
+end
+
+-- Queue system (ID-based with legacy name support)
+
+atsw_queue = {};
 
 function ATSWFrame_UpdateQueue()
-	local jobs=table.getn(atsw_queue);
-	local offset=FauxScrollFrame_GetOffset(ATSWQueueScrollFrame);
+	local jobs = #atsw_queue;
+	local offset = ATSW_FauxScrollFrame_GetOffset(ATSWQueueScrollFrame);
 
-	for i=1,4,1 do
-		local jobindex=i+offset;
-		local queueCount=getglobal("ATSWQueueItem"..i.."CountText");
-		local queueName=getglobal("ATSWQueueItem"..i.."NameText");
-		local queueItem=getglobal("ATSWQueueItem"..i);
-		local queueButton=getglobal("ATSWQueueItem"..i.."DeleteButton");
-		if(atsw_queue[jobindex]) then
-			queueCount:SetText(atsw_queue[jobindex].count.."x");
+	for i = 1, 4, 1 do
+		local jobindex = i + offset;
+		local queueCount = _G["ATSWQueueItem" .. i .. "CountText"];
+		local queueName = _G["ATSWQueueItem" .. i .. "NameText"];
+		local queueItem = _G["ATSWQueueItem" .. i];
+		local queueButton = _G["ATSWQueueItem" .. i .. "DeleteButton"];
+		if atsw_queue[jobindex] then
+			queueCount:SetText(atsw_queue[jobindex].count .. "x");
 			queueName:SetText(atsw_queue[jobindex].name);
-			queueItem.jobindex=jobindex;
-			queueButton.jobindex=jobindex;
+			queueItem.jobindex = jobindex;
+			queueButton.jobindex = jobindex;
 			queueItem:Show();
 			queueButton:Show();
 		else
@@ -1215,13 +1382,13 @@ function ATSWFrame_UpdateQueue()
 		end
 	end
 
-	FauxScrollFrame_Update(ATSWQueueScrollFrame, jobs, 4, 22);
+	ATSW_FauxScrollFrame_Update(ATSWQueueScrollFrame, jobs, 4, 22);
 end
 
-atsw_preventupdate=false;
+atsw_preventupdate = false;
 
 function ATSW_DeleteQueue()
-	atsw_queue={};
+	atsw_queue = {};
 	ATSW_ResetPossibleItemCounts();
 	ATSWInv_UpdateQueuedItemList();
 	ATSWFrame_UpdateQueue();
@@ -1232,45 +1399,46 @@ function ATSW_DeleteQueue()
 end
 
 function ATSW_SaveQueue(delete)
-	if(ATSWFrame:IsVisible()) then
+	if ATSWFrame:IsVisible() then
 		ATSW_NoteNecessaryItemsForQueue();
-		if(atsw_savedqueue[UnitName("player")]==nil) then
-			atsw_savedqueue[UnitName("player")]={};
+		local playerName = UnitName("player");
+		if atsw_savedqueue[playerName] == nil then
+			atsw_savedqueue[playerName] = {};
 		end
-		atsw_savedqueue[UnitName("player")][atsw_displayedgroup]=atsw_queue;
-		if(atsw_savednecessaryitems[UnitName("player")]==nil) then
-			atsw_savednecessaryitems[UnitName("player")]={};
+		atsw_savedqueue[playerName][atsw_displayedgroup] = atsw_queue;
+		if atsw_savednecessaryitems[playerName] == nil then
+			atsw_savednecessaryitems[playerName] = {};
 		end
-		atsw_savednecessaryitems[UnitName("player")][atsw_displayedgroup]=atsw_necessaryitems;
-		if(delete==true) then
+		atsw_savednecessaryitems[playerName][atsw_displayedgroup] = atsw_necessaryitems;
+		if delete == true then
 			ATSW_DeleteQueue();
 		end
 	end
 end
 
 function ATSW_RestoreQueue()
-	if(ATSWFrame:IsVisible()) then
-		if(atsw_savedqueue[UnitName("player")]~=nil) then
-			if(atsw_savedqueue[UnitName("player")][atsw_selectedskill]~=nil) then
-				atsw_queue=atsw_savedqueue[UnitName("player")][atsw_displayedgroup];
-				ATSW_ResetPossibleItemCounts();
-				ATSWInv_UpdateQueuedItemList();
-				ATSWFrame_UpdateQueue();
-				ATSWFrame_Update();
-				return;
-			end
+	if ATSWFrame:IsVisible() then
+		local playerName = UnitName("player");
+		if atsw_savedqueue[playerName] ~= nil and atsw_savedqueue[playerName][atsw_selectedskill] ~= nil then
+			atsw_queue = atsw_savedqueue[playerName][atsw_displayedgroup];
+			ATSW_ResetPossibleItemCounts();
+			ATSWInv_UpdateQueuedItemList();
+			ATSWFrame_UpdateQueue();
+			ATSWFrame_Update();
+			return;
 		end
 		ATSW_DeleteQueue();
 	end
 end
 
 function ATSW_DeleteJob(jobindex)
-	if(atsw_queue[jobindex]) then
-		table.remove(atsw_queue,jobindex);
-		if(FauxScrollFrame_GetOffset(ATSWQueueScrollFrame)>0 and FauxScrollFrame_GetOffset(ATSWQueueScrollFrame)+4>table.getn(atsw_queue)) then
-			FauxScrollFrame_SetOffset(ATSWQueueScrollFrame,FauxScrollFrame_GetOffset(ATSWQueueScrollFrame)-1);
+	if atsw_queue[jobindex] then
+		table.remove(atsw_queue, jobindex);
+		local offset = ATSW_FauxScrollFrame_GetOffset(ATSWQueueScrollFrame);
+		if offset > 0 and offset + 4 > #atsw_queue then
+			ATSW_FauxScrollFrame_SetOffset(ATSWQueueScrollFrame, offset - 1);
 		end
-		if(atsw_preventupdate==false) then
+		if atsw_preventupdate == false then
 			ATSW_ResetPossibleItemCounts();
 			ATSWInv_UpdateQueuedItemList();
 			ATSWFrame_UpdateQueue();
@@ -1279,44 +1447,29 @@ function ATSW_DeleteJob(jobindex)
 	end
 end
 
-function ATSW_AddJobLL(skillname, num)
-	for i=1,table.getn(atsw_queue),1 do
-		if(atsw_queue[i].name==skillname) then
-			atsw_queue[i].count=atsw_queue[i].count+num;
-			if(atsw_preventupdate==false) then
-				ATSW_ResetPossibleItemCounts();
-				ATSWInv_UpdateQueuedItemList();
-				ATSWFrame_UpdateQueue();
-				ATSWFrame_Update();
-			end
-			return;
-		end
-	end
-	local itemlink=ATSW_GetLinkForSkill(skillname);
-	table.insert(atsw_queue,{name=skillname,count=num,link=itemlink});
-	if(atsw_preventupdate==false) then
-		ATSW_ResetPossibleItemCounts();
-		ATSWInv_UpdateQueuedItemList();
-		ATSWFrame_UpdateQueue();
-		ATSWFrame_Update();
-	end
-end
-
-function ATSW_GetLinkForSkill(skillname)
-	for i=1,ATSW_GetNumTradeSkills(),1 do
-		local skill=ATSW_GetTradeSkillInfo(i)
-		if(skill==skillname) then
-			return ATSW_GetTradeSkillItemLink(i);
+function ATSW_ResolveRecipeEntry(recipeOrName)
+	if type(recipeOrName) == "number" then
+		return atsw_tradeskillByRecipeID[recipeOrName];
+	elseif type(recipeOrName) == "string" then
+		local pos = ATSW_GetTradeSkillListPosByName(recipeOrName);
+		if pos ~= -1 then
+			return atsw_tradeskilllist[pos];
 		end
 	end
 	return nil;
 end
 
-function ATSW_AddJobFirst(skillname, num)
-	for i=1,table.getn(atsw_queue),1 do
-		if(atsw_queue[i].name==skillname) then
-			atsw_queue[i].count=atsw_queue[i].count+num;
-			if(atsw_preventupdate==false) then
+function ATSW_AddJobLL(recipeOrName, num)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	local recipeID = entry and entry.recipeID or (type(recipeOrName) == "number" and recipeOrName or ATSW_GetTradeSkillID(recipeOrName));
+	local skillname = entry and entry.name or tostring(recipeOrName);
+	local itemlink = entry and entry.link or ATSW_GetLinkForSkill(recipeID);
+	local outputItemID = entry and entry.outputItemID;
+
+	for i = 1, #atsw_queue, 1 do
+		if (recipeID and recipeID > 0 and atsw_queue[i].recipeID == recipeID) or atsw_queue[i].name == skillname then
+			atsw_queue[i].count = atsw_queue[i].count + num;
+			if atsw_preventupdate == false then
 				ATSW_ResetPossibleItemCounts();
 				ATSWInv_UpdateQueuedItemList();
 				ATSWFrame_UpdateQueue();
@@ -1325,8 +1478,15 @@ function ATSW_AddJobFirst(skillname, num)
 			return;
 		end
 	end
-	table.insert(atsw_queue,1,{name=skillname,count=num});
-	if(atsw_preventupdate==false) then
+
+	table.insert(atsw_queue, {
+		recipeID = recipeID,
+		name = skillname,
+		count = num,
+		link = itemlink,
+		outputItemID = outputItemID,
+	});
+	if atsw_preventupdate == false then
 		ATSW_ResetPossibleItemCounts();
 		ATSWInv_UpdateQueuedItemList();
 		ATSWFrame_UpdateQueue();
@@ -1334,12 +1494,54 @@ function ATSW_AddJobFirst(skillname, num)
 	end
 end
 
-function ATSW_DeleteJobPartial(skillname, num)
-	for i=1,table.getn(atsw_queue),1 do
-		if(atsw_queue[i].name==skillname) then
-			atsw_queue[i].count=atsw_queue[i].count-num;
-			if(atsw_queue[i].count<=0) then ATSW_DeleteJob(i); end
-			if(atsw_preventupdate==false) then
+function ATSW_GetLinkForSkill(recipeOrName)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if entry then
+		return entry.link;
+	end
+	return nil;
+end
+
+function ATSW_AddJobFirst(recipeOrName, num)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	local recipeID = entry and entry.recipeID or (type(recipeOrName) == "number" and recipeOrName or ATSW_GetTradeSkillID(recipeOrName));
+	local skillname = entry and entry.name or tostring(recipeOrName);
+
+	for i = 1, #atsw_queue, 1 do
+		if (recipeID and recipeID > 0 and atsw_queue[i].recipeID == recipeID) or atsw_queue[i].name == skillname then
+			atsw_queue[i].count = atsw_queue[i].count + num;
+			if atsw_preventupdate == false then
+				ATSW_ResetPossibleItemCounts();
+				ATSWInv_UpdateQueuedItemList();
+				ATSWFrame_UpdateQueue();
+				ATSWFrame_Update();
+			end
+			return;
+		end
+	end
+	table.insert(atsw_queue, 1, {
+		recipeID = recipeID,
+		name = skillname,
+		count = num,
+		link = entry and entry.link,
+		outputItemID = entry and entry.outputItemID,
+	});
+	if atsw_preventupdate == false then
+		ATSW_ResetPossibleItemCounts();
+		ATSWInv_UpdateQueuedItemList();
+		ATSWFrame_UpdateQueue();
+		ATSWFrame_Update();
+	end
+end
+
+function ATSW_DeleteJobPartial(recipeOrName, num)
+	for i = 1, #atsw_queue, 1 do
+		if (type(recipeOrName) == "number" and atsw_queue[i].recipeID == recipeOrName) or atsw_queue[i].name == recipeOrName then
+			atsw_queue[i].count = atsw_queue[i].count - num;
+			if atsw_queue[i].count <= 0 then
+				ATSW_DeleteJob(i);
+			end
+			if atsw_preventupdate == false then
 				ATSW_ResetPossibleItemCounts();
 				ATSWInv_UpdateQueuedItemList();
 				ATSWFrame_UpdateQueue();
@@ -1351,15 +1553,15 @@ function ATSW_DeleteJobPartial(skillname, num)
 end
 
 function ATSW_StartStopProcessing()
-	if(atsw_processing==true) then
-		ATSW_AddJobFirst(atsw_processingname,1);
-		atsw_processing=false;
+	if atsw_processing == true then
+		ATSW_AddJobFirst(atsw_processingrecipeID or atsw_processingname, 1);
+		atsw_processing = false;
 		ATSWQueueStartStopButton:Enable();
 		ATSWQueueDeleteButton:Enable();
 		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
 	else
-		if(table.getn(atsw_queue)==0) then return; end
-		atsw_processing=true;
+		if #atsw_queue == 0 then return; end
+		atsw_processing = true;
 		ATSWQueueStartStopButton:Disable();
 		ATSWQueueDeleteButton:Disable();
 		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
@@ -1367,78 +1569,71 @@ function ATSW_StartStopProcessing()
 	end
 end
 
-function ATSW_Enchant()
-	DoCraft(GetCraftSelectionIndex());
-end
-
 function ATSW_SetColumnWidth(width, frame)
-	if not frame then
-    	frame = this;
-	end
+	if not frame then return; end
 	frame:SetWidth(width);
-  	getglobal(frame:GetName().."Middle"):SetWidth(width - 9);
+	_G[frame:GetName() .. "Middle"]:SetWidth(width - 9);
 	frame:Disable();
 end
 
-atsw_processingname="";
-atsw_processing=false;
-atsw_processnext=false;
-atsw_lastremoved="";
+atsw_processingname = "";
+atsw_processingrecipeID = nil;
+atsw_processing = false;
+atsw_processnext = false;
+atsw_lastremoved = "";
+atsw_lastremovedrecipeID = nil;
 
 function ATSW_StartProcessing()
-	atsw_retries=0;
-	atsw_retry=false;
-	ATSWFrame:RegisterEvent("UNIT_SPELLCAST_STOP");
-	ATSWFrame:RegisterEvent("UNIT_SPELLCAST_START");
-	ATSWFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
-	ATSWFrame:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED");
-	ATSW_ProcessNextQueueItem(true);	
+	atsw_retries = 0;
+	atsw_retry = false;
+	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player");
+	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_START", "player");
+	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player");
+	ATSWFrame:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player");
+	ATSW_ProcessNextQueueItem(true);
 end
 
 function ATSW_ProcessNextQueueItem(directClick)
-	if(table.getn(atsw_queue)>0 and atsw_retries<ATSW_MAX_RETRIES) then
---		atsw_processingname=atsw_queue[1].name;
---		atsw_working=true;
---		atsw_retries=atsw_retries+1;
---		atsw_retry=true;
---		atsw_retrydelay=0;
---		DoTradeSkill(ATSW_GetTradeSkillID(atsw_queue[1].name),1);
-		if(directClick~=nil and directClick==true) then
+	if #atsw_queue > 0 and atsw_retries < ATSW_MAX_RETRIES then
+		if directClick ~= nil and directClick == true then
 			ATSW_ProcessIt();
 		else
-			--ATSWCFItemName:SetText(ATSWCF_TITLE2.."\n"..atsw_queue[1].count.."x "..atsw_queue[1].name);
-			--ShowUIPanel(ATSWContinueFrame);
 			ATSWQueueStartStopButton:Enable();
 			ATSWQueueDeleteButton:Enable();
 			ATSWQueueStartStopButton:SetText(ATSW_CONTINUEQUEUE);
 		end
 	else
-		atsw_processingtimeout=5;
+		atsw_processingtimeout = 5;
 	end
 end
 
 function ATSW_ProcessIt()
-	atsw_processingname=atsw_queue[1].name;
-	atsw_working=true;
-	atsw_retries=atsw_retries+1;
-	atsw_retry=true;
-	atsw_processnext=false;
-	atsw_retrydelay=0;
-	DoTradeSkill(ATSW_GetTradeSkillID(atsw_queue[1].name),atsw_queue[1].count);	
+	local job = atsw_queue[1];
+	if not job then return; end
+	local recipeID = job.recipeID or ATSW_GetTradeSkillID(job.name);
+	atsw_processingname = job.name;
+	atsw_processingrecipeID = recipeID;
+	atsw_working = true;
+	atsw_retries = atsw_retries + 1;
+	atsw_retry = true;
+	atsw_processnext = false;
+	atsw_retrydelay = 0;
+	ATSW_API.CraftRecipe(recipeID, job.count);
 end
 
 function ATSW_SpellcastStop()
-	atsw_working=false;
-	if(atsw_queue[1]) then
-		atsw_lastremoved=atsw_processingname;
-		ATSW_DeleteJobPartial(atsw_processingname,1);
+	atsw_working = false;
+	if atsw_queue[1] then
+		atsw_lastremoved = atsw_processingname;
+		atsw_lastremovedrecipeID = atsw_processingrecipeID;
+		ATSW_DeleteJobPartial(atsw_processingrecipeID or atsw_processingname, 1);
 		ATSWFrame_UpdateQueue();
 	end
-	if(atsw_processing==true) then 
-		if(atsw_queue[1]~=nil and atsw_queue[1].name~=atsw_processingname) then
-			atsw_processnext=true;
+	if atsw_processing == true then
+		if atsw_queue[1] ~= nil and atsw_queue[1].recipeID ~= atsw_processingrecipeID and atsw_queue[1].name ~= atsw_processingname then
+			atsw_processnext = true;
 		end
-	else	
+	else
 		ATSWQueueStartStopButton:Enable();
 		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
 		ATSWQueueDeleteButton:Enable();
@@ -1450,21 +1645,17 @@ function ATSW_SpellcastStop()
 end
 
 function ATSW_SpellcastInterrupted()
-	if(atsw_processing==true) then 
-		atsw_working=false;
-		ATSW_AddJobFirst(atsw_lastremoved,1);
+	if atsw_processing == true then
+		atsw_working = false;
+		if atsw_lastremovedrecipeID or (atsw_lastremoved and atsw_lastremoved ~= "") then
+			ATSW_AddJobFirst(atsw_lastremovedrecipeID or atsw_lastremoved, 1);
+		end
 		ATSWFrame_UpdateQueue();
-		--if(atsw_retries<ATSW_MAX_RETRIES) then
-		--	atsw_retries=atsw_retries+1;
-		--	atsw_retry=true;
-		--	atsw_retrydelay=0;
-		--	return;
-		--end
 		ATSWQueueStartStopButton:Enable();
 		ATSWQueueDeleteButton:Enable();
 		ATSWQueueStartStopButton:SetText(ATSW_STARTQUEUE);
-		atsw_processing=false;
-		atsw_interrupted=true;
+		atsw_processing = false;
+		atsw_interrupted = true;
 		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_STOP");
 		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_START");
 		ATSWFrame:UnregisterEvent("UNIT_SPELLCAST_CHANNEL_STOP");
@@ -1473,582 +1664,667 @@ function ATSW_SpellcastInterrupted()
 end
 
 function ATSW_SpellcastStart()
-	atsw_retry=false;
-	atsw_retrydelay=0;
-	atsw_processingtimeout=0;
+	atsw_retry = false;
+	atsw_retrydelay = 0;
+	atsw_processingtimeout = 0;
 end
 
 function ATSWDBF_OnOK()
-	if(table.getn(atsw_queue)>0) then
+	if #atsw_queue > 0 then
 		ATSW_ProcessIt();
 	end
 end
 
 function ATSWDBF_OnAbort()
-	ATSW_StartStopProcessing();	
+	ATSW_StartStopProcessing();
 end
 
-function ATSW_GetTradeSkillID(skillName) 
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==skillName) then 
-			return atsw_tradeskilllist[i].id;
+function ATSW_GetTradeSkillID(skillName)
+	for i = 1, #atsw_tradeskilllist, 1 do
+		if atsw_tradeskilllist[i].name == skillName then
+			return atsw_tradeskilllist[i].recipeID;
 		end
 	end
 	return 0;
 end
 
-function ATSW_GetTradeSkillListPos(id)
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].id==id) then 
+function ATSW_GetTradeSkillListPos(recipeID)
+	for i = 1, #atsw_tradeskilllist, 1 do
+		if atsw_tradeskilllist[i].recipeID == recipeID then
 			return i;
 		end
 	end
-	return -1;	
+	return -1;
 end
 
 function ATSW_GetTradeSkillListPosByName(name)
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==name) then 
+	for i = 1, #atsw_tradeskilllist, 1 do
+		if atsw_tradeskilllist[i].name == name then
 			return i;
 		end
 	end
-	return -1;	
+	return -1;
 end
 
+-- Modern iterator-based recipe list builder using C_TradeSkillUI
 function ATSW_CreateTradeSkillList()
-	local numTradeSkills=ATSW_GetNumTradeSkills();
-	local currentHeader=0;
-
-	atsw_oldtradeskillheaders=atsw_tradeskillheaders;
-	atsw_tradeskilllist={};
-	atsw_tradeskillheaders={};
-
-	if(atsw_oldmode) then 
-		table.insert(atsw_tradeskillheaders,{name="invisibleheader",id=0,list={},expanded=true});
-		currentHeader=1;
+	local oldHeaders = atsw_tradeskillheaders;
+	local oldExpandedByID = {};
+	local oldExpandedByName = {};
+	for _, h in ipairs(oldHeaders) do
+		if h.categoryID then oldExpandedByID[h.categoryID] = h.expanded; end
+		if h.name then oldExpandedByName[h.name] = h.expanded; end
 	end
 
-	for i=1,numTradeSkills,1 do
-		local skillName, skillType, numAvailable, isExpanded = ATSW_GetTradeSkillInfo(i);
-		if(skillName~=nil) then
-			if(skillType=="header") then
-				local oldexpanded=true;
-				for j=1,table.getn(atsw_oldtradeskillheaders),1 do
-					if(atsw_oldtradeskillheaders[j].name==skillName) then
-						oldexpanded=atsw_oldtradeskillheaders[j].expanded;
-					end
+	atsw_tradeskilllist = {};
+	atsw_tradeskillByRecipeID = {};
+	atsw_tradeskillheaders = {};
+
+	local headerMap = {};
+	local allRecipeIDs = ATSW_API.GetAllRecipeIDs();
+	if #allRecipeIDs == 0 then
+		allRecipeIDs = ATSW_API.GetFilteredRecipeIDs();
+	end
+
+	for _, recipeID in ipairs(allRecipeIDs) do
+		local info = ATSW_API.GetRecipeInfo(recipeID);
+		if info and info.learned and info.name then
+			local categoryID = info.categoryID or 0;
+			local catInfo = categoryID > 0 and ATSW_API.GetCategoryInfo(categoryID) or nil;
+			local headerName = (catInfo and catInfo.name) or (ATSWCS_UNCATEGORIZED or "General");
+
+			local headerIndex = headerMap[categoryID];
+			if not headerIndex then
+				local expanded = true;
+				if oldExpandedByID[categoryID] ~= nil then
+					expanded = oldExpandedByID[categoryID];
+				elseif oldExpandedByName[headerName] ~= nil then
+					expanded = oldExpandedByName[headerName];
 				end
-				table.insert(atsw_tradeskillheaders,{name=skillName,id=i,list={},expanded=oldexpanded});
-				currentHeader=table.getn(atsw_tradeskillheaders);
-			else
-				if(currentHeader>0 or atsw_oldmode) then
-					reagentlist={};
-					local numReagents = ATSW_GetTradeSkillNumReagents(i);
-					local skillLink = ATSW_GetTradeSkillItemLink(i);
-					local numMade = ATSW_GetTradeSkillNumMade(i);
-					for j=1, numReagents, 1 do
-						local reagentName, reagentTexture, reagentCount, playerReagentCount = ATSW_GetTradeSkillReagentInfo(i, j);
-						local reagentLink = ATSW_GetTradeSkillReagentItemLink(i,j);
-						if(reagentName) then
-							table.insert(reagentlist,{name=reagentName,count=reagentCount,link=reagentLink});
-						end
-					end
-					local recipeLink=ATSW_GetTradeSkillRecipeLink(i);
-					table.insert(atsw_tradeskilllist,{name=skillName,id=i,reagents=reagentlist,link=skillLink,type=skillType,num=numMade,recipelink=recipeLink});
-					table.insert(atsw_tradeskillheaders[currentHeader].list,table.getn(atsw_tradeskilllist));
-				end
+				table.insert(atsw_tradeskillheaders, {
+					name = headerName,
+					id = -1000 - (#atsw_tradeskillheaders + 1),
+					categoryID = categoryID,
+					list = {},
+					expanded = expanded,
+				});
+				headerIndex = #atsw_tradeskillheaders;
+				headerMap[categoryID] = headerIndex;
 			end
+
+			local reagents = ATSW_API.GetRecipeReagents(recipeID);
+			local outputItemID, skillLink, minMade = ATSW_API.GetRecipeOutputInfo(recipeID);
+			local recipeLink = ATSW_API.GetRecipeLink(recipeID);
+			local skillType = ATSW_API.GetDifficultyString(info.relativeDifficulty);
+
+			local equipLoc = nil;
+			local itemMinLevel = 0;
+			local itemRarity = 0;
+			if outputItemID then
+				local _, _, quality, _, minLevel, _, _, _, eqLoc = ATSW_API.GetItemInfo(outputItemID);
+				equipLoc = eqLoc;
+				itemMinLevel = minLevel or 0;
+				itemRarity = quality or 0;
+			end
+
+			local entry = {
+				recipeID = recipeID,
+				id = recipeID,
+				name = info.name,
+				reagents = reagents,
+				link = skillLink,
+				outputItemID = outputItemID,
+				type = skillType,
+				num = minMade or 1,
+				recipelink = recipeLink,
+				categoryID = categoryID,
+				equipLoc = equipLoc,
+				minLevel = itemMinLevel,
+				rarity = itemRarity,
+			};
+
+			table.insert(atsw_tradeskilllist, entry);
+			atsw_tradeskillByRecipeID[recipeID] = entry;
+			table.insert(atsw_tradeskillheaders[headerIndex].list, #atsw_tradeskilllist);
 		end
 	end
 
-	local check=false;
-
-	if(atsw_invslotfilter[atsw_selectedskill]~=nil) then
-		atsw_invslotfilter[atsw_selectedskill]=nil;
-		atsw_invslotfiltered[atsw_selectedskill]={};
-		for i=1,table.getn(atsw_tradeskilllist),1 do
-			atsw_invslotfiltered[atsw_selectedskill][atsw_tradeskilllist[i].name]=1;
-		end
-		for i=1,table.getn(atsw_tradeskillheaders),1 do
-			atsw_invslotfiltered[atsw_selectedskill][atsw_tradeskillheaders[i].name]=1;
-		end
-		SetTradeSkillInvSlotFilter(0, 1, 1);
-		check=true;
-	end
-
-	if(atsw_subclassfilter[atsw_selectedskill]~=nil) then
-		atsw_subclassfilter[atsw_selectedskill]=nil;
-		atsw_subclassfiltered[atsw_selectedskill]={};
-		for i=1,table.getn(atsw_tradeskilllist),1 do
-			atsw_subclassfiltered[atsw_selectedskill][atsw_tradeskilllist[i].name]=1;
-		end
-		for i=1,table.getn(atsw_tradeskillheaders),1 do
-			atsw_subclassfiltered[atsw_selectedskill][atsw_tradeskillheaders[i].name]=1;
-		end
-		SetTradeSkillSubClassFilter(0, 1, 1);
-		check=true;
-	end
-
-	if(check==false) then
-		ATSW_CreateSkillListing();
-	end
+	ATSW_CreateSkillListing();
 end
 
 function ATSW_GetSkillListingPos(id)
-	for i=1,table.getn(atsw_skilllisting),1 do
-		if(atsw_skilllisting[i].id==id) then 
+	for i = 1, #atsw_skilllisting, 1 do
+		if (atsw_skilllisting[i].recipeID or atsw_skilllisting[i].id) == id then
 			return i;
 		end
 	end
-	return -1;	
+	return -1;
 end
 
 function ATSW_CreateSkillListing()
-	atsw_skilllisting={};
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]~="custom") then
-		for i=1,table.getn(atsw_tradeskillheaders),1 do
-			table.insert(atsw_skilllisting,{type="header",name=atsw_tradeskillheaders[i].name,expanded=atsw_tradeskillheaders[i].expanded,id=atsw_tradeskillheaders[i].id});
-			if(atsw_tradeskillheaders[i].expanded==true) then
-				for j=1,table.getn(atsw_tradeskillheaders[i].list),1 do
-					local skillName=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].name;
-					local skillID=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].id;
-					local skillType=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].type;
-					local numMade=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].num;
-					local skillLink=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].link;
-					local recipeLink=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].recipelink;
-					table.insert(atsw_skilllisting,{type=skillType,name=skillName,id=skillID,num=numMade,link=skillLink,recipelink=recipeLink});
+	atsw_skilllisting = {};
+	local playerName = UnitName("player");
+	local sortMode = atsw_orderby[playerName] and atsw_orderby[playerName][atsw_selectedskill] or "nothing";
+
+	if sortMode ~= "custom" then
+		for i = 1, #atsw_tradeskillheaders, 1 do
+			local h = atsw_tradeskillheaders[i];
+			table.insert(atsw_skilllisting, {
+				type = "header",
+				name = h.name,
+				expanded = h.expanded,
+				id = h.id,
+			});
+			if h.expanded == true then
+				for j = 1, #h.list, 1 do
+					local entry = atsw_tradeskilllist[h.list[j]];
+					if entry then
+						table.insert(atsw_skilllisting, {
+							type = entry.type,
+							name = entry.name,
+							id = entry.recipeID,
+							recipeID = entry.recipeID,
+							num = entry.num,
+							link = entry.link,
+							recipelink = entry.recipelink,
+						});
+					end
 				end
 			end
 		end
 	else
-		local atsw_allskills={};
-		for i=1,table.getn(atsw_tradeskillheaders),1 do
-			for j=1,table.getn(atsw_tradeskillheaders[i].list),1 do
-				table.insert(atsw_allskills,atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].name);
+		local atsw_allskills = {};
+		for i = 1, #atsw_tradeskillheaders, 1 do
+			for j = 1, #atsw_tradeskillheaders[i].list, 1 do
+				local entry = atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]];
+				if entry then
+					table.insert(atsw_allskills, entry);
+				end
 			end
 		end
-		if(atsw_customheaders[UnitName("player")]) then
-			if(atsw_customheaders[UnitName("player")][atsw_selectedskill]) then
-				for i=1,table.getn(atsw_customheaders[UnitName("player")][atsw_selectedskill]),1 do
-					table.insert(atsw_skilllisting,{type="header",name=atsw_customheaders[UnitName("player")][atsw_selectedskill][i].name,expanded=atsw_customheaders[UnitName("player")][atsw_selectedskill][i].expanded,id=i*1000});
-					if(atsw_customsorting[UnitName("player")] and atsw_customsorting[UnitName("player")][atsw_selectedskill] and atsw_customsorting[UnitName("player")][atsw_selectedskill][atsw_customheaders[UnitName("player")][atsw_selectedskill][i].name]) then
-						for j=1,table.getn(atsw_customsorting[UnitName("player")][atsw_selectedskill][atsw_customheaders[UnitName("player")][atsw_selectedskill][i].name]),1 do
-							local skillName=atsw_customsorting[UnitName("player")][atsw_selectedskill][atsw_customheaders[UnitName("player")][atsw_selectedskill][i].name][j].name;
-							local skillID, skillType, numMade, skillLink, recipeLink=ATSW_GetSkillDataFromSkillList(skillName);
-							if(atsw_customheaders[UnitName("player")][atsw_selectedskill][i].expanded==true) then table.insert(atsw_skilllisting,{type=skillType,name=skillName,id=skillID,num=numMade,link=skillLink,recipelink=recipeLink}); end
-							for k=1,table.getn(atsw_allskills),1 do
-								if(atsw_allskills[k]==skillName) then
-									table.remove(atsw_allskills,k);
-								end
+
+		if atsw_customheaders[playerName] and atsw_customheaders[playerName][atsw_selectedskill] then
+			local headers = atsw_customheaders[playerName][atsw_selectedskill];
+			for i = 1, #headers, 1 do
+				table.insert(atsw_skilllisting, {
+					type = "header",
+					name = headers[i].name,
+					expanded = headers[i].expanded,
+					id = -2000 - i,
+					customIndex = i,
+				});
+				if atsw_customsorting[playerName] and atsw_customsorting[playerName][atsw_selectedskill] and atsw_customsorting[playerName][atsw_selectedskill][headers[i].name] then
+					local catSkills = atsw_customsorting[playerName][atsw_selectedskill][headers[i].name];
+					for j = 1, #catSkills, 1 do
+						local saved = catSkills[j];
+						local skillID, skillType, numMade, skillLink, recipeLink = ATSW_GetSkillDataFromSkillList(saved.recipeID or saved.name);
+						if headers[i].expanded == true then
+							table.insert(atsw_skilllisting, {
+								type = skillType,
+								name = saved.name,
+								id = skillID,
+								recipeID = skillID,
+								num = numMade,
+								link = skillLink,
+								recipelink = recipeLink,
+							});
+						end
+						for k = #atsw_allskills, 1, -1 do
+							if (saved.recipeID and atsw_allskills[k].recipeID == saved.recipeID) or atsw_allskills[k].name == saved.name then
+								table.remove(atsw_allskills, k);
 							end
 						end
 					end
 				end
 			end
 		end
-		if(table.getn(atsw_allskills)>0) then
-			table.insert(atsw_skilllisting,{type="header",name=ATSWCS_UNCATEGORIZED,expanded=atsw_uncategorizedexpanded,id=1001});
-			if(atsw_uncategorizedexpanded==true) then
-				for i=1,table.getn(atsw_allskills),1 do
-					local skillName=atsw_allskills[i];
-					local skillID, skillType, numMade, skillLink=ATSW_GetSkillDataFromSkillList(skillName);
-					table.insert(atsw_skilllisting,{type=skillType,name=skillName,id=skillID,num=numMade,link=skillLink});
+
+		if #atsw_allskills > 0 then
+			table.insert(atsw_skilllisting, {
+				type = "header",
+				name = ATSWCS_UNCATEGORIZED,
+				expanded = atsw_uncategorizedexpanded,
+				id = -2000,
+			});
+			if atsw_uncategorizedexpanded == true then
+				for i = 1, #atsw_allskills, 1 do
+					local entry = atsw_allskills[i];
+					table.insert(atsw_skilllisting, {
+						type = entry.type,
+						name = entry.name,
+						id = entry.recipeID,
+						recipeID = entry.recipeID,
+						num = entry.num,
+						link = entry.link,
+						recipelink = entry.recipelink,
+					});
 				end
 			end
 		end
 	end
 end
 
-function ATSW_GetSkillDataFromSkillList(skillName)
-	for i=1,table.getn(atsw_tradeskillheaders),1 do
-		for j=1,table.getn(atsw_tradeskillheaders[i].list),1 do
-			if(skillName==atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].name) then
-				local skillID=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].id;
-				local skillType=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].type;
-				local numMade=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].num;
-				local skillLink=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].link;
-				local recipeLink=atsw_tradeskilllist[atsw_tradeskillheaders[i].list[j]].recipelink;
-				return skillID, skillType, numMade, skillLink, recipeLink;
-			end
-		end
+function ATSW_GetSkillDataFromSkillList(recipeOrName)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if entry then
+		return entry.recipeID, entry.type, entry.num, entry.link, entry.recipelink;
 	end
 	return nil;
 end
 
-function ATSW_SetHeaderExpanded(id,value)
-	if(atsw_orderby[UnitName("player")][atsw_selectedskill]~="custom") then
-		for i=1,table.getn(atsw_tradeskillheaders),1 do
-			if(atsw_tradeskillheaders[i].id==id) then
-				atsw_tradeskillheaders[i].expanded=value;
+function ATSW_SetHeaderExpanded(id, value)
+	local playerName = UnitName("player");
+	if atsw_orderby[playerName][atsw_selectedskill] ~= "custom" then
+		for i = 1, #atsw_tradeskillheaders, 1 do
+			if atsw_tradeskillheaders[i].id == id then
+				atsw_tradeskillheaders[i].expanded = value;
 			end
 		end
 	else
-		if(id==1001) then
-			atsw_uncategorizedexpanded=value;
+		if id == -2000 then
+			atsw_uncategorizedexpanded = value;
 		else
-			atsw_customheaders[UnitName("player")][atsw_selectedskill][id/1000].expanded=value;
+			local idx = -id - 2000;
+			if atsw_customheaders[playerName] and atsw_customheaders[playerName][atsw_selectedskill] and atsw_customheaders[playerName][atsw_selectedskill][idx] then
+				atsw_customheaders[playerName][atsw_selectedskill][idx].expanded = value;
+			end
 		end
 	end
 	ATSW_CreateSkillListing();
 end
 
-function ATSW_AddTradeSkillReagentLinksToChatFrame(skillName)
-	local channel,chatnumber;
-	if(WIM_EditBoxInFocus~=nil) then
+function ATSW_AddTradeSkillReagentLinksToChatFrame(recipeOrName)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if not entry then return; end
+
+	local channel, chatnumber;
+	local editBox = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow();
+	if WIM_EditBoxInFocus ~= nil then
 		channel = "WHISPER";
 		chatnumber = WIM_EditBoxInFocus:GetParent().theUser;
-	else
-		channel = ChatFrameEditBox:GetAttribute("chatType");
-		if channel=="WHISPER" then
-			chatnumber = ChatFrameEditBox:GetAttribute("tellTarget");
-		elseif channel=="CHANNEL" then
-			chatnumber = ChatFrameEditBox:GetAttribute("channelTarget");
+	elseif editBox then
+		channel = editBox:GetAttribute("chatType");
+		if channel == "WHISPER" then
+			chatnumber = editBox:GetAttribute("tellTarget");
+		elseif channel == "CHANNEL" then
+			chatnumber = editBox:GetAttribute("channelTarget");
 		end
 	end
-	local chatline;
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i]) then
-			if(atsw_tradeskilllist[i].name==skillName) then
-				if(atsw_newrecipelinks==true) then
-					ChatEdit_InsertLink(atsw_tradeskilllist[i].recipelink);
-				else
-					SendChatMessage(ATSW_REAGENTLIST1..atsw_tradeskilllist[i].link..ATSW_REAGENTLIST2,channel,nil,chatnumber);
-					for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-						chatline=atsw_tradeskilllist[i].reagents[j].count.."x "..atsw_tradeskilllist[i].reagents[j].link;
-						SendChatMessage(chatline,channel,nil,chatnumber);
-					end
-				end
-			end
+
+	if atsw_newrecipelinks == true and entry.recipelink then
+		ChatEdit_InsertLink(entry.recipelink);
+	elseif channel then
+		local headerLink = entry.link or entry.name;
+		SendChatMessage(ATSW_REAGENTLIST1 .. headerLink .. ATSW_REAGENTLIST2, channel, nil, chatnumber);
+		for j = 1, #entry.reagents, 1 do
+			local r = entry.reagents[j];
+			local chatline = r.count .. "x " .. (r.link or r.name);
+			SendChatMessage(chatline, channel, nil, chatnumber);
 		end
 	end
 end
 
 function ATSWFrameIncrement_OnClick()
-	if(ATSWInputBox:GetNumber()<100) then
-		ATSWInputBox:SetNumber(ATSWInputBox:GetNumber()+1);
+	if ATSWInputBox:GetNumber() < 100 then
+		ATSWInputBox:SetNumber(ATSWInputBox:GetNumber() + 1);
 	end
 end
 
 function ATSWFrameDecrement_OnClick()
-	if(ATSWInputBox:GetNumber()>0) then
-		ATSWInputBox:SetNumber(ATSWInputBox:GetNumber()-1);
+	if ATSWInputBox:GetNumber() > 0 then
+		ATSWInputBox:SetNumber(ATSWInputBox:GetNumber() - 1);
 	end
 end
 
-function ATSW_GetNumItemsPossible(skillName)
-	if(atsw_tradeskillcounter[skillName]) then
-		return atsw_tradeskillcounter[skillName];
+-- Crafting Tree & Possibility Calculation (ID-based)
+
+function ATSW_GetNumItemsPossible(recipeOrName)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	local key = entry and entry.recipeID or recipeOrName;
+	if atsw_tradeskillcounter[key] then
+		return atsw_tradeskillcounter[key];
 	end
-	return ATSW_GetNumItemsPossibleNoCache(skillName,true);
+	return ATSW_GetNumItemsPossibleNoCache(key, true);
 end
 
-function ATSW_GetNumItemsPossibleNoCache(skillName,writeCache)
-	local atsw_considermerchants_backup=atsw_considermerchants;
-	if(atsw_considermerchants==true and ATSW_CheckIfCreatedOnlyWithVendorStuff(skillName)==true) then
-		atsw_considermerchants=false;
+function ATSW_GetNumItemsPossibleNoCache(recipeOrName, writeCache)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if not entry then return 0; end
+	local recipeID = entry.recipeID;
+
+	local atsw_considermerchants_backup = atsw_considermerchants;
+	if atsw_considermerchants == true and ATSW_CheckIfCreatedOnlyWithVendorStuff(recipeID) == true then
+		atsw_considermerchants = false;
 	end
-	for i=1,500,1 do
-		atsw_temporaryitemlist={};
-		if(ATSW_CheckIfPossible(skillName,i)==false) then 
-			atsw_temporaryitemlist={};
-			if(writeCache==true) then atsw_tradeskillcounter[skillName]=(i-1); end
-			atsw_considermerchants=atsw_considermerchants_backup;
-			return (i-1);
+	for i = 1, 500, 1 do
+		atsw_temporaryitemlist = {};
+		if ATSW_CheckIfPossible(recipeID, i) == false then
+			atsw_temporaryitemlist = {};
+			if writeCache == true then atsw_tradeskillcounter[recipeID] = (i - 1); end
+			atsw_considermerchants = atsw_considermerchants_backup;
+			return (i - 1);
 		end
 	end
-	atsw_considermerchants=atsw_considermerchants_backup;
+	atsw_considermerchants = atsw_considermerchants_backup;
 	return 0;
 end
 
-function ATSW_GetNumItemsPossibleWithInventory(skillName)
-	local atsw_considerbank_backup=atsw_considerbank;
-	local atsw_consideralts_backup=atsw_consideralts;
-	local atsw_considermerchants_backup=atsw_considermerchants;
-	atsw_considerbank=false;
-	atsw_consideralts=false;
-	atsw_considermerchants=false;
-	local count=ATSW_GetNumItemsPossibleNoCache(skillName,false);
-	atsw_considerbank=atsw_considerbank_backup;
-	atsw_consideralts=atsw_consideralts_backup;
-	atsw_considermerchants=atsw_considermerchants_backup;
+function ATSW_GetNumItemsPossibleWithInventory(recipeOrName)
+	local atsw_considerbank_backup = atsw_considerbank;
+	local atsw_consideralts_backup = atsw_consideralts;
+	local atsw_considermerchants_backup = atsw_considermerchants;
+	atsw_considerbank = false;
+	atsw_consideralts = false;
+	atsw_considermerchants = false;
+	local count = ATSW_GetNumItemsPossibleNoCache(recipeOrName, false);
+	atsw_considerbank = atsw_considerbank_backup;
+	atsw_consideralts = atsw_consideralts_backup;
+	atsw_considermerchants = atsw_considermerchants_backup;
 	return count;
 end
 
 function ATSW_ToggleReagentFrame()
-	if(ATSWReagentFrame:IsVisible()) then
-		HideUIPanel(ATSWReagentFrame);
+	if ATSWReagentFrame:IsVisible() then
+		ATSWReagentFrame:Hide();
 	else
 		ATSW_ShowNecessaryReagents();
 	end
 end
 
 function ATSW_ResetPossibleItemCounts()
-	atsw_tradeskillcounter={};
+	atsw_tradeskillcounter = {};
 end
 
-function ATSW_AddJob(skillName,count)
-	atsw_temporaryitemlist={};
-	local numMade=1;
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==skillName) then
-			numMade=atsw_tradeskilllist[i].num;
-		end
-	end
-	ATSW_AddJobRecursive(skillName,count*numMade,true);	
+function ATSW_AddJob(recipeOrName, count)
+	atsw_temporaryitemlist = {};
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if not entry then return; end
+	local numMade = entry.num or 1;
+	ATSW_AddJobRecursive(entry.recipeID, count * numMade, true);
 end
 
-function ATSW_AddJobRecursive(skillName,count,firstcall,depth,previousSkill)
-	-- Endless recursion is prevented by checking a reagent against the name of the skill in the previous recursion step
-	-- This should eliminate any circles with just two elements recursing into eachother (AFAIK that's the only type of circular
-	-- recipes available in the game as of patch 2.2)
-	-- In addition to that, a depth counter is used to kill the recursion after at most 10 steps, "just in case"
-	-- The same mechanism applies to all recursive functions below
-	if(depth==nil) then 
-		depth=10;
+function ATSW_AddJobRecursive(recipeID, count, firstcall, depth, previousRecipeID)
+	if depth == nil then
+		depth = 10;
 	else
-		if(depth<=0) then return; end
+		if depth <= 0 then return; end
 	end
-	if(ATSW_CheckBlacklist(skillName)==false or firstcall==true) then
-		for i=1,table.getn(atsw_tradeskilllist),1 do
-			if(atsw_tradeskilllist[i].name==skillName) then
-				local usagecount=math.ceil(count/atsw_tradeskilllist[i].num);
-				for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-					local itemcount=ATSW_GetItemCountMinusQueued(atsw_tradeskilllist[i].reagents[j].name);
-					if(itemcount<0) then itemcount=0; end
-					local necessary=atsw_tradeskilllist[i].reagents[j].count*usagecount;
-					if(itemcount<necessary and atsw_tradeskilllist[i].reagents[j].name~=previousSkill) then
-						local missing=necessary-itemcount;
-						ATSW_AddJobRecursive(atsw_tradeskilllist[i].reagents[j].name,missing,false,depth-1,skillName);
+
+	local entry = atsw_tradeskillByRecipeID[recipeID];
+	if not entry then return; end
+
+	if ATSW_CheckBlacklist(entry.outputItemID, entry.name) == false or firstcall == true then
+		local usagecount = math.ceil(count / (entry.num or 1));
+		for j = 1, #entry.reagents, 1 do
+			local reagent = entry.reagents[j];
+			local itemcount = ATSW_GetItemCountMinusQueued(reagent.itemID or reagent.name, reagent.name);
+			if itemcount < 0 then itemcount = 0; end
+			local necessary = reagent.count * usagecount;
+			if itemcount < necessary then
+				local subRecipeID = reagent.itemID and ATSW_FindRecipeIDByItemID(reagent.itemID);
+				if not subRecipeID then
+					local fallbackPos = ATSW_GetTradeSkillListPosByName(reagent.name);
+					if fallbackPos ~= -1 then
+						subRecipeID = atsw_tradeskilllist[fallbackPos].recipeID;
 					end
 				end
-				ATSW_AddJobLL(skillName,usagecount);
+				if subRecipeID and subRecipeID ~= previousRecipeID and subRecipeID ~= recipeID then
+					local missing = necessary - itemcount;
+					ATSW_AddJobRecursive(subRecipeID, missing, false, depth - 1, recipeID);
+				end
+			end
+		end
+		ATSW_AddJobLL(recipeID, usagecount);
+	end
+end
+
+function ATSW_CheckIfPossible(recipeID, count, depth, previousRecipeID)
+	if depth == nil then
+		depth = 10;
+	else
+		if depth <= 0 then return false; end
+	end
+
+	local entry = atsw_tradeskillByRecipeID[recipeID];
+	if not entry then return false; end
+
+	for j = 1, #entry.reagents, 1 do
+		local reagent = entry.reagents[j];
+		local subRecipeID = reagent.itemID and ATSW_FindRecipeIDByItemID(reagent.itemID);
+		if not subRecipeID then
+			local fallbackPos = ATSW_GetTradeSkillListPosByName(reagent.name);
+			if fallbackPos ~= -1 then
+				subRecipeID = atsw_tradeskilllist[fallbackPos].recipeID;
+			end
+		end
+
+		local usagecount = count;
+		local key = reagent.itemID or reagent.name;
+		local itemcount = ATSW_GetItemCountMinusQueuedAndTemporary(key, reagent.name);
+		local necessary = reagent.count * usagecount;
+
+		if itemcount >= necessary then
+			ATSW_TemporaryUseItem(key, necessary);
+		else
+			if subRecipeID and subRecipeID ~= previousRecipeID and subRecipeID ~= recipeID then
+				local missing = necessary - itemcount;
+				local subEntry = atsw_tradeskillByRecipeID[subRecipeID];
+				local craftsNeeded = math.ceil(missing / ((subEntry and subEntry.num) or 1));
+				local response = ATSW_CheckIfPossible(subRecipeID, craftsNeeded, depth - 1, recipeID);
+				if response == false then return false; end
+				if itemcount > 0 then
+					ATSW_TemporaryUseItem(key, itemcount);
+				end
+			else
+				return false;
 			end
 		end
 	end
+	return true;
 end
 
-function ATSW_CheckIfPossible(skillName,count,depth,previousSkill)
-	if(depth==nil) then 
-		depth=10;
+function ATSW_CheckIfCreatedOnlyWithVendorStuff(recipeID, depth, previousRecipeID)
+	if depth == nil then
+		depth = 10;
 	else
-		if(depth<=0) then return; end
+		if depth <= 0 then return false; end
 	end
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==skillName) then
-			for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-				local usagecount=count;
-				for k=1,table.getn(atsw_tradeskilllist),1 do
-					if(atsw_tradeskilllist[k].name==atsw_tradeskilllist[i].reagents[j].name) then
-						usagecount=math.ceil(count/atsw_tradeskilllist[k].num);
-						break;
-					end
-				end
-				local itemcount=ATSW_GetItemCountMinusQueuedAndTemporary(atsw_tradeskilllist[i].reagents[j].name);
-				local necessary=atsw_tradeskilllist[i].reagents[j].count*usagecount;
-				if(itemcount>=necessary) then
-					ATSW_TemporaryUseItem(atsw_tradeskilllist[i].reagents[j].name,necessary);
+
+	local entry = atsw_tradeskillByRecipeID[recipeID];
+	if not entry then return false; end
+
+	for j = 1, #entry.reagents, 1 do
+		local reagent = entry.reagents[j];
+		local subRecipeID = reagent.itemID and ATSW_FindRecipeIDByItemID(reagent.itemID);
+		if subRecipeID and subRecipeID ~= previousRecipeID and subRecipeID ~= recipeID then
+			local response = ATSW_CheckIfCreatedOnlyWithVendorStuff(subRecipeID, depth - 1, recipeID);
+			if response == false then return false; end
+		else
+			if not ATSWMerchant_CheckIfAvailable(reagent.name, reagent.itemID) then
+				return false;
+			end
+		end
+	end
+	return true;
+end
+
+atsw_missingitems = {};
+
+function ATSW_NoteMissingItems(recipeID, count, depth, previousRecipeID)
+	if depth == nil then
+		depth = 10;
+	else
+		if depth <= 0 then return; end
+	end
+
+	local entry = atsw_tradeskillByRecipeID[recipeID];
+	if entry and ATSW_CheckBlacklist(entry.outputItemID, entry.name) == false then
+		for j = 1, #entry.reagents, 1 do
+			local reagent = entry.reagents[j];
+			local key = reagent.itemID or reagent.name;
+			local itemcount = ATSW_GetItemCountMinusQueuedAndTemporary(key, reagent.name);
+			local necessary = reagent.count * count;
+			if itemcount >= necessary then
+				ATSW_TemporaryUseItem(key, necessary);
+			else
+				local missing = necessary - itemcount;
+				local subRecipeID = reagent.itemID and ATSW_FindRecipeIDByItemID(reagent.itemID);
+				if subRecipeID and subRecipeID ~= previousRecipeID and subRecipeID ~= recipeID then
+					ATSW_NoteMissingItems(subRecipeID, missing, depth - 1, recipeID);
 				else
-					if(atsw_tradeskilllist[i].reagents[j].name~=previousSkill) then
-						local missing=necessary-itemcount;
-						local response=ATSW_CheckIfPossible(atsw_tradeskilllist[i].reagents[j].name,missing,depth-1,skillName);
-						if(response==false) then return false; end
-					end
+					ATSW_RecordMissingItem(reagent.name, reagent.itemID, missing);
 				end
-			end
-			return true;
-		end
-	end
-	return false;
-end
-
-function ATSW_CheckIfCreatedOnlyWithVendorStuff(skillName,depth,previousSkill)
-	if(depth==nil) then 
-		depth=10;
-	else
-		if(depth<=0) then return; end
-	end
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==skillName) then
-			for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-				if(atsw_tradeskilllist[i].reagents[j].name~=previousSkill) then
-					local response=ATSW_CheckIfCreatedOnlyWithVendorStuff(atsw_tradeskilllist[i].reagents[j].name,depth-1,skillName);
-					if(response==false) then return false; end
-				end
-			end
-			return true;
-		end
-	end
-	return ATSWMerchant_CheckIfAvailable(skillName);
-end
-
-atsw_missingitems={};
-
-function ATSW_NoteMissingItems(skillName,count,depth,previousSkill)
-	if(depth==nil) then 
-		depth=10;
-	else
-		if(depth<=0) then return; end
-	end
-	if(ATSW_CheckBlacklist(skillName)==false) then
-		for i=1,table.getn(atsw_tradeskilllist),1 do
-			if(atsw_tradeskilllist[i].name==skillName) then
-				for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-					local itemcount=ATSW_GetItemCountMinusQueuedAndTemporary(atsw_tradeskilllist[i].reagents[j].name);
-					local necessary=atsw_tradeskilllist[i].reagents[j].count*count;
-					if(itemcount>=necessary) then
-						ATSW_TemporaryUseItem(atsw_tradeskilllist[i].reagents[j].name,necessary);
-					else
-						if(atsw_tradeskilllist[i].reagents[j].name~=previousSkill) then
-							local missing=necessary-itemcount;
-							ATSW_NoteMissingItems(atsw_tradeskilllist[i].reagents[j].name,missing,depth-1,skillName);
-						end
-					end
-				end
-				return;
 			end
 		end
+		return;
 	end
-	for i=1,table.getn(atsw_missingitems),1 do
-		if(atsw_missingitems[i]) then
-			if(atsw_missingitems[i].name==skillName) then
-				atsw_missingitems[i].cnt=atsw_missingitems[i].cnt+count;
-				return;
-			end
-		end
-	end
-	table.insert(atsw_missingitems,{name=skillName,cnt=count});
 end
 
-function ATSW_OutputMissingItems(skillName,count)
-	ATSW_DisplayMessage(ATSW_ITEMSMISSING1..count.."x '"..skillName.."'"..ATSW_ITEMSMISSING2);
-	for i=1,table.getn(atsw_missingitems),1 do
-		ATSW_DisplayMessage(atsw_missingitems[i].cnt.."x '"..atsw_missingitems[i].name.."'");
-	end	
-end
-
-atsw_necessaryitems={};
-
-function ATSW_NoteNecessaryItems(skillName,count,itemLink)
-	for i=1,table.getn(atsw_tradeskilllist),1 do
-		if(atsw_tradeskilllist[i].name==skillName) then
-			for j=1,table.getn(atsw_tradeskilllist[i].reagents),1 do
-				local necessary=atsw_tradeskilllist[i].reagents[j].count*count;
-				local found=false;
-				for x=1,table.getn(atsw_necessaryitems),1 do
-					if(atsw_necessaryitems[x]) then
-						if(atsw_necessaryitems[x].name==atsw_tradeskilllist[i].reagents[j].name) then
-							atsw_necessaryitems[x].cnt=atsw_necessaryitems[x].cnt+necessary;
-							found=true;
-							break;
-						end
-					end
-				end
-				if(found==false) then
-					table.insert(atsw_necessaryitems,{name=atsw_tradeskilllist[i].reagents[j].name,cnt=necessary,link=atsw_tradeskilllist[i].reagents[j].link});
-				end
-			end
+function ATSW_RecordMissingItem(itemName, itemID, count)
+	for i = 1, #atsw_missingitems, 1 do
+		if atsw_missingitems[i] and ((itemID and atsw_missingitems[i].itemID == itemID) or atsw_missingitems[i].name == itemName) then
+			atsw_missingitems[i].cnt = atsw_missingitems[i].cnt + count;
 			return;
+		end
+	end
+	table.insert(atsw_missingitems, { name = itemName, itemID = itemID, cnt = count });
+end
+
+function ATSW_OutputMissingItems(skillName, count)
+	ATSW_DisplayMessage(ATSW_ITEMSMISSING1 .. count .. "x '" .. skillName .. "'" .. ATSW_ITEMSMISSING2);
+	for i = 1, #atsw_missingitems, 1 do
+		ATSW_DisplayMessage(atsw_missingitems[i].cnt .. "x '" .. atsw_missingitems[i].name .. "'");
+	end
+end
+
+atsw_necessaryitems = {};
+
+function ATSW_NoteNecessaryItems(recipeOrName, count)
+	local entry = ATSW_ResolveRecipeEntry(recipeOrName);
+	if not entry then return; end
+
+	for j = 1, #entry.reagents, 1 do
+		local reagent = entry.reagents[j];
+		local necessary = reagent.count * count;
+		local found = false;
+		for x = 1, #atsw_necessaryitems, 1 do
+			local existing = atsw_necessaryitems[x];
+			if existing and ((reagent.itemID and existing.itemID == reagent.itemID) or existing.name == reagent.name) then
+				existing.cnt = existing.cnt + necessary;
+				found = true;
+				break;
+			end
+		end
+		if found == false then
+			table.insert(atsw_necessaryitems, {
+				itemID = reagent.itemID,
+				name = reagent.name,
+				cnt = necessary,
+				link = reagent.link,
+			});
 		end
 	end
 end
 
 function ATSW_NoteNecessaryItemsForQueue()
-	atsw_necessaryitems={};
-	for i=1,table.getn(atsw_queue),1 do
-		ATSW_NoteNecessaryItems(atsw_queue[i].name,atsw_queue[i].count,nil);
+	atsw_necessaryitems = {};
+	for i = 1, #atsw_queue, 1 do
+		local job = atsw_queue[i];
+		ATSW_NoteNecessaryItems(job.recipeID or job.name, job.count);
 	end
 	ATSW_FilterNecessaryItems();
 end
 
 function ATSW_FilterNecessaryItems()
-	for i=1,table.getn(atsw_necessaryitems),1 do
-		for k=1,table.getn(atsw_queue),1 do
-			if(atsw_necessaryitems[i].name==atsw_queue[k].name) then
-				atsw_necessaryitems[i].cnt=atsw_necessaryitems[i].cnt-atsw_queue[k].count;
+	for i = 1, #atsw_necessaryitems, 1 do
+		local item = atsw_necessaryitems[i];
+		for k = 1, #atsw_queue, 1 do
+			local job = atsw_queue[k];
+			local entry = ATSW_ResolveRecipeEntry(job.recipeID or job.name);
+			local producedItemID = job.outputItemID or (entry and entry.outputItemID);
+			local numMade = (entry and entry.num) or 1;
+			if (item.itemID and producedItemID and item.itemID == producedItemID) or item.name == job.name then
+				item.cnt = item.cnt - (job.count * numMade);
 			end
 		end
 	end
-	for i=table.getn(atsw_necessaryitems),1,-1 do
-		if(atsw_necessaryitems[i].cnt<=0) then
-			table.remove(atsw_necessaryitems,i);
+	for i = #atsw_necessaryitems, 1, -1 do
+		if atsw_necessaryitems[i].cnt <= 0 then
+			table.remove(atsw_necessaryitems, i);
 		end
 	end
 end
 
-function ATSW_NoteNecessaryItemsForTradeskill(skillName,skillCount)
-	local atsw_queue_backup=atsw_queue;
-	atsw_preventupdate=true;
-	atsw_queue={};
-	ATSW_AddJob(skillName,skillCount);
+function ATSW_NoteNecessaryItemsForTradeskill(recipeOrName, skillCount)
+	local atsw_queue_backup = atsw_queue;
+	atsw_preventupdate = true;
+	atsw_queue = {};
+	ATSW_AddJob(recipeOrName, skillCount);
 	ATSW_NoteNecessaryItemsForQueue();
-	atsw_queue=atsw_queue_backup;
-	atsw_preventupdate=false;
+	atsw_queue = atsw_queue_backup;
+	atsw_preventupdate = false;
 end
 
 function ATSW_ShowNecessaryReagents()
 	ATSW_NoteNecessaryItemsForQueue();
-	for i=1,20,1 do
-		local count=getglobal("ATSWRFReagent"..i.."Count");
-		local item=getglobal("ATSWRFReagent"..i.."Item");
-		local inv=getglobal("ATSWRFReagent"..i.."Inventory");
-		local bank=getglobal("ATSWRFReagent"..i.."Bank");
-		local merchant=getglobal("ATSWRFReagent"..i.."Merchant");
-		local alt=getglobal("ATSWRFReagent"..i.."Alt");
-		local missing=getglobal("ATSWRFReagent"..i.."Missing");
-		if(atsw_necessaryitems[i]) then
-			local items_inventory=ATSWInv_GetItemCount(atsw_necessaryitems[i].name);
-			local items_bank=ATSWBank_GetItemCount(atsw_necessaryitems[i].name);
-			local items_alt=ATSWAlt_GetItemCount(atsw_necessaryitems[i].name);
-			local items_missing=items_inventory+items_bank+items_alt-atsw_necessaryitems[i].cnt;
-			local items_merchant=ATSWMerchant_CheckIfAvailable(atsw_necessaryitems[i].name);
-			count:SetText(atsw_necessaryitems[i].cnt.."x");
+	for i = 1, 20, 1 do
+		local count = _G["ATSWRFReagent" .. i .. "Count"];
+		local item = _G["ATSWRFReagent" .. i .. "Item"];
+		local inv = _G["ATSWRFReagent" .. i .. "Inventory"];
+		local bank = _G["ATSWRFReagent" .. i .. "Bank"];
+		local merchant = _G["ATSWRFReagent" .. i .. "Merchant"];
+		local alt = _G["ATSWRFReagent" .. i .. "Alt"];
+		local missing = _G["ATSWRFReagent" .. i .. "Missing"];
+		local nec = atsw_necessaryitems[i];
+		if nec then
+			local items_inventory = ATSWInv_GetItemCount(nec.name, nec.itemID);
+			local items_bank = ATSWBank_GetItemCount(nec.name, nec.itemID);
+			local items_alt = ATSWAlt_GetItemCount(nec.name, nil, nec.itemID);
+			local items_missing = items_inventory + items_bank + items_alt - nec.cnt;
+			local items_merchant = ATSWMerchant_CheckIfAvailable(nec.name, nec.itemID);
+
+			count:SetText(nec.cnt .. "x");
 			count:Disable();
 			count:Show();
-			item:SetText("["..atsw_necessaryitems[i].name.."]");
-			item.link=atsw_necessaryitems[i].link;
+			item:SetText("[" .. nec.name .. "]");
+			item.link = nec.link;
+			item.itemID = nec.itemID;
 			item:Show();
+
 			inv:SetText(items_inventory);
 			inv:Disable();
 			inv:Show();
-			if(items_inventory>=atsw_necessaryitems[i].cnt) then
-				inv:SetDisabledTextColor(0,1,0);
-			else
-				inv:SetDisabledTextColor(1,0,0);
-			end
+			ATSW_SetButtonTextColor(inv, items_inventory >= nec.cnt and 0 or 1, items_inventory >= nec.cnt and 1 or 0, 0);
+
 			bank:SetText(items_bank);
 			bank:Disable();
 			bank:Show();
-			if(items_bank>=atsw_necessaryitems[i].cnt) then
-				bank:SetDisabledTextColor(0,1,0);
-			else
-				bank:SetDisabledTextColor(1,0,0);
-			end
+			ATSW_SetButtonTextColor(bank, items_bank >= nec.cnt and 0 or 1, items_bank >= nec.cnt and 1 or 0, 0);
+
 			merchant:SetText("X");
 			merchant:Disable();
-			if(items_merchant==true) then
+			if items_merchant == true then
 				merchant:Show();
 			else
 				merchant:Hide();
 			end
+
 			alt:SetText(items_alt);
-			if(items_alt>0) then
+			if items_alt > 0 then
 				alt:Enable();
-				alt.itemname=atsw_necessaryitems[i].name;
+				alt.itemname = nec.name;
 			else
 				alt:Disable();
 			end
 			alt:Show();
-			if(items_alt>=atsw_necessaryitems[i].cnt) then
-				alt:SetDisabledTextColor(0,1,0);
-			else
-				alt:SetDisabledTextColor(1,0,0);
-			end
-			if(items_missing>=0) then
-				missing:SetText("+"..items_missing);
-				missing:SetDisabledTextColor(0,1,0);
+			ATSW_SetButtonTextColor(alt, items_alt >= nec.cnt and 0 or 1, items_alt >= nec.cnt and 1 or 0, 0);
+
+			if items_missing >= 0 then
+				missing:SetText("+" .. items_missing);
+				ATSW_SetButtonTextColor(missing, 0, 1, 0);
 			else
 				missing:SetText(items_missing);
-				missing:SetDisabledTextColor(1,0,0);
+				ATSW_SetButtonTextColor(missing, 1, 0, 0);
 			end
 			missing:Disable();
 			missing:Show();
@@ -2062,150 +2338,143 @@ function ATSW_ShowNecessaryReagents()
 			missing:Hide();
 		end
 	end
-	ShowUIPanel(ATSWReagentFrame);
+	ATSWReagentFrame:Show();
 end
 
-function ATSWItemButton_OnEnter()
-    if(this.link) then
-    	GameTooltip:SetOwner(this, "ANCHOR_NONE");
-        GameTooltip:SetPoint("BOTTOMLEFT",this:GetName(),"TOPLEFT");
-	GameTooltip:SetHyperlink(string.gsub(this.link, "|c(%x+)|H(item:%d+:%d+:%d+:%d+)|h%[(.-)%]|h|r", "%2"));
-        GameTooltip:Show();
-    end
+function ATSWItemButton_OnEnter(self)
+	if self and (self.link or self.itemID) then
+		GameTooltip:SetOwner(self, "ANCHOR_NONE");
+		GameTooltip:SetPoint("BOTTOMLEFT", self, "TOPLEFT");
+		if self.link then
+			GameTooltip:SetHyperlink(self.link);
+		elseif self.itemID then
+			GameTooltip:SetItemByID(self.itemID);
+		end
+		GameTooltip:Show();
+	end
 end
 
 function ATSWItemButton_OnLeave()
 	GameTooltip:Hide();
 end
 
-function ATSW_TemporaryUseItem(itemname,count)
-	if(atsw_temporaryitemlist[itemname]) then
-		atsw_temporaryitemlist[itemname]=atsw_temporaryitemlist[itemname]+count;
+function ATSW_TemporaryUseItem(key, count)
+	if atsw_temporaryitemlist[key] then
+		atsw_temporaryitemlist[key] = atsw_temporaryitemlist[key] + count;
 	else
-		atsw_temporaryitemlist[itemname]=count;
-	end	
+		atsw_temporaryitemlist[key] = count;
+	end
 end
 
-function ATSW_CheckBlacklist(itemname)
-	for i=1,table.getn(atsw_blacklist),1 do
-		if(atsw_blacklist[i]) then
-			if(atsw_blacklist[i]==itemname) then return true; end
+function ATSW_CheckBlacklist(itemID, itemname)
+	if itemID and atsw_blacklist_ids and atsw_blacklist_ids[itemID] then
+		return true;
+	end
+	if itemname and atsw_blacklist then
+		for i = 1, #atsw_blacklist, 1 do
+			if atsw_blacklist[i] == itemname then
+				return true;
+			end
 		end
 	end
-	return false;	
+	return false;
 end
 
-atsw_filter="";
+atsw_filter = "";
 
 function ATSW_UpdateFilter(filtertext)
-	atsw_filter=filtertext;
-	ATSWFrame_Update();	
+	atsw_filter = filtertext or "";
+	ATSWFrame_Update();
 end
 
-function ATSW_Filter(skillname)
-	if(skillname==nil) then return false; end
-	if(skillname=="") then return true; end
-	local parameters={};
+function ATSW_Filter(skillname, recipeID)
+	if skillname == nil then return false; end
+	if atsw_filter == "" then return true; end
+
+	local parameters = {};
 	for w in string.gmatch(atsw_filter, ":[^:]*") do
-		local _, _, param_name, param_value=string.find(w, ":(%a+)%s([^:]*)");
-		if(param_name~=nil) then _, _, param_name=string.find(param_name,"^%s*(.-)%s*$"); end
-		if(param_value~=nil) then _, _, param_value=string.find(param_value,"^%s*(.-)%s*$"); end
-		if(param_name~=nil) then
-			table.insert(parameters,{name=param_name,value=param_value});
+		local _, _, param_name, param_value = string.find(w, ":(%a+)%s([^:]*)");
+		if param_name ~= nil then _, _, param_name = string.find(param_name, "^%s*(.-)%s*$"); end
+		if param_value ~= nil then _, _, param_value = string.find(param_value, "^%s*(.-)%s*$"); end
+		if param_name ~= nil then
+			table.insert(parameters, { name = param_name, value = param_value or "" });
 		end
 	end
-	local _, _, searchstring=string.find(atsw_filter,"^([^:]*):?");
-	if(searchstring~=nil) then
-		_, _, searchstring=string.find(searchstring,"^%s*(.-)%s*$");
-		table.insert(parameters,1,{name="name",value=searchstring});
+	local _, _, searchstring = string.find(atsw_filter, "^([^:]*):?");
+	if searchstring ~= nil then
+		_, _, searchstring = string.find(searchstring, "^%s*(.-)%s*$");
+		if searchstring ~= "" then
+			table.insert(parameters, 1, { name = "name", value = searchstring });
+		end
 	end
-	for i=1,table.getn(parameters),1 do
-		if(parameters[i].name=="name") then
-			if(string.find(string.lower(skillname),".-"..string.lower(parameters[i].value)..".-")==nil) then
+
+	local entry = recipeID and atsw_tradeskillByRecipeID[recipeID] or ATSW_ResolveRecipeEntry(skillname);
+
+	for i = 1, #parameters, 1 do
+		local p = parameters[i];
+		if p.name == "name" then
+			if string.find(string.lower(skillname), string.lower(p.value), 1, true) == nil then
 				return false;
 			end
-		end
-		if(parameters[i].name=="reagent") then
-			local index=ATSW_GetTradeSkillListPosByName(skillname);
-			if(index~=-1) then
-				local found=false;
-				for j=1,table.getn(atsw_tradeskilllist[index].reagents),1 do
-					if(string.find(string.lower(atsw_tradeskilllist[index].reagents[j].name),".-"..string.lower(parameters[i].value)..".-")~=nil) then
-						found=true;
+		elseif p.name == "reagent" then
+			if entry then
+				local found = false;
+				for j = 1, #entry.reagents, 1 do
+					if string.find(string.lower(entry.reagents[j].name), string.lower(p.value), 1, true) ~= nil then
+						found = true;
+						break;
 					end
 				end
-				if(found==false) then return false; end
+				if found == false then return false; end
 			else
 				return false;
 			end
-		end
-		if(parameters[i].name=="minlevel") then
-			local index=ATSW_GetTradeSkillListPosByName(skillname);
-			if(index~=-1) then
-				local level=ATSW_GetItemMinLevel(atsw_tradeskilllist[index].id);
-				if(tonumber(parameters[i].value,10)==nil or level==0 or level<tonumber(parameters[i].value,10)) then
-					return false;
-				end
-			else
+		elseif p.name == "minlevel" then
+			local level = entry and entry.minLevel or 0;
+			local val = tonumber(p.value, 10);
+			if val == nil or level == 0 or level < val then
 				return false;
 			end
-		end
-		if(parameters[i].name=="maxlevel") then
-			local index=ATSW_GetTradeSkillListPosByName(skillname);
-			if(index~=-1) then
-				local level=ATSW_GetItemMinLevel(atsw_tradeskilllist[index].id);
-				if(tonumber(parameters[i].value,10)==nil or level==0 or level>tonumber(parameters[i].value,10)) then
-					return false;
-				end
-			else
+		elseif p.name == "maxlevel" then
+			local level = entry and entry.minLevel or 0;
+			local val = tonumber(p.value, 10);
+			if val == nil or level == 0 or level > val then
 				return false;
 			end
-		end
-		if(parameters[i].name=="minrarity") then
-			local index=ATSW_GetTradeSkillListPosByName(skillname);
-			if(index~=-1) then
-				local rarity=ATSW_GetItemRarity(atsw_tradeskilllist[index].id);
-				local reference=ATSWRarityNames[parameters[i].value];
-				if(reference==nil or rarity==0 or rarity<reference) then
-					return false;
-				end
-			else
+		elseif p.name == "minrarity" then
+			local rarity = entry and entry.rarity or 0;
+			local reference = ATSWRarityNames[p.value];
+			if reference == nil or rarity == 0 or rarity < reference then
 				return false;
 			end
-		end
-		if(parameters[i].name=="maxrarity") then
-			local index=ATSW_GetTradeSkillListPosByName(skillname);
-			if(index~=-1) then
-				local rarity=ATSW_GetItemRarity(atsw_tradeskilllist[index].id);
-				local reference=ATSWRarityNames[parameters[i].value];
-				if(reference==nil or rarity==0 or rarity>reference) then
-					return false;
-				end
-			else
+		elseif p.name == "maxrarity" then
+			local rarity = entry and entry.rarity or 0;
+			local reference = ATSWRarityNames[p.value];
+			if reference == nil or rarity == 0 or rarity > reference then
 				return false;
 			end
-		end
-		if(parameters[i].name=="minpossible") then
-			local possible=ATSW_GetNumItemsPossibleWithInventory(skillname);
-			if(tonumber(parameters[i].value,10)==nil or possible<tonumber(parameters[i].value,10)) then
+		elseif p.name == "minpossible" then
+			local possible = ATSW_GetNumItemsPossibleWithInventory(recipeID or skillname);
+			local val = tonumber(p.value, 10);
+			if val == nil or possible < val then
 				return false;
 			end
-		end
-		if(parameters[i].name=="maxpossible") then
-			local possible=ATSW_GetNumItemsPossibleWithInventory(skillname);
-			if(tonumber(parameters[i].value,10)==nil or possible>tonumber(parameters[i].value,10)) then
+		elseif p.name == "maxpossible" then
+			local possible = ATSW_GetNumItemsPossibleWithInventory(recipeID or skillname);
+			local val = tonumber(p.value, 10);
+			if val == nil or possible > val then
 				return false;
 			end
-		end
-		if(parameters[i].name=="minpossibletotal") then
-			local possible=ATSW_GetNumItemsPossible(skillname);
-			if(tonumber(parameters[i].value,10)==nil or possible<tonumber(parameters[i].value,10)) then
+		elseif p.name == "minpossibletotal" then
+			local possible = ATSW_GetNumItemsPossible(recipeID or skillname);
+			local val = tonumber(p.value, 10);
+			if val == nil or possible < val then
 				return false;
 			end
-		end
-		if(parameters[i].name=="maxpossibletotal") then
-			local possible=ATSW_GetNumItemsPossible(skillname);
-			if(tonumber(parameters[i].value,10)==nil or possible>tonumber(parameters[i].value,10)) then
+		elseif p.name == "maxpossibletotal" then
+			local possible = ATSW_GetNumItemsPossible(recipeID or skillname);
+			local val = tonumber(p.value, 10);
+			if val == nil or possible > val then
 				return false;
 			end
 		end
@@ -2213,312 +2482,252 @@ function ATSW_Filter(skillname)
 	return true;
 end
 
-function ATSW_GetItemMinLevel(tradeskillid)
-	ATSWScanTooltip:SetOwner(ATSWFrame, "ANCHOR_TOPLEFT");
-	ATSWScanTooltip:SetTradeSkillItem(tonumber(tradeskillid,10));
-	local linecount=ATSWScanTooltip:NumLines();
-	local k;
-	for k=1,linecount,1 do
-		local ttextLeft = getglobal("ATSWScanTooltipTextLeft"..k);
-		if(ttextLeft) then
-			local text=ttextLeft:GetText();
-			if(text) then
-				local _, _, level=string.find(text,ATSW_SCAN_MINLEVEL);
-				if(level) then
-					ATSWScanTooltip:Hide();
-					return tonumber(level,10);
-				end
-			end
-		end
-	end
-	ATSWScanTooltip:Hide();
-	return 0;
-end
-
-function ATSW_GetItemRarity(tradeskillid)
-	ATSWScanTooltip:SetOwner(ATSWFrame, "ANCHOR_TOPLEFT");
-	ATSWScanTooltip:SetTradeSkillItem(tonumber(tradeskillid,10));
-	local ttextLeft = getglobal("ATSWScanTooltipTextLeft1");
-	if(ttextLeft) then
-		local cr,cg,cb=ttextLeft:GetTextColor();
-		if(cr) then
-			cr=ATSW_Round(cr,2);
-			cg=ATSW_Round(cg,2);
-			cb=ATSW_Round(cb,2);
-			local col;
-			for col=1,5,1 do
-				if(ATSWRarityColor[col].r==cr and ATSWRarityColor[col].g==cg and ATSWRarityColor[col].b==cb) then
-					ATSWScanTooltip:Hide();
-					return col;
-				end
-			end
-		end
-	end
-	ATSWScanTooltip:Hide();
-	return 0;
-end
-
-function ATSW_Test()
-	local stats=GetTradeSkillItemStats(3);
-	ATSW_DisplayMessage(stats);
-end
-
 function ATSW_ToggleOptionsFrame()
-	if(ATSWOptionsFrame:IsVisible()) then
-		HideUIPanel(ATSWOptionsFrame);
+	if ATSWOptionsFrame:IsVisible() then
+		ATSWOptionsFrame:Hide();
 	else
-		if(atsw_multicount==true) then
-			ATSWOFUnifiedCounterButton:SetChecked(true);
-			ATSWOFSeparateCounterButton:SetChecked(false);
-		else
-			ATSWOFUnifiedCounterButton:SetChecked(false);
-			ATSWOFSeparateCounterButton:SetChecked(true);
-		end
-		if(atsw_considerbank==true) then
-			ATSWOFIncludeBankButton:SetChecked(true);
-		else	
-			ATSWOFIncludeBankButton:SetChecked(false);
-		end
-		if(atsw_consideralts==true) then
-			ATSWOFIncludeAltsButton:SetChecked(true);
-		else	
-			ATSWOFIncludeAltsButton:SetChecked(false);
-		end
-		if(atsw_considermerchants==true) then
-			ATSWOFIncludeMerchantsButton:SetChecked(true);
-		else	
-			ATSWOFIncludeMerchantsButton:SetChecked(false);
-		end
-		if(atsw_autobuy==true) then
-			ATSWOFAutoBuyButton:SetChecked(true);
-		else	
-			ATSWOFAutoBuyButton:SetChecked(false);
-		end
-		if(atsw_recipetooltip==true) then
-			ATSWOFTooltipButton:SetChecked(true);
-		else
-			ATSWOFTooltipButton:SetChecked(false);
-		end
-		if(atsw_displayshoppinglist==true) then
-			ATSWOFShoppingListButton:SetChecked(true);
-		else
-			ATSWOFShoppingListButton:SetChecked(false);
-		end
-		if(atsw_displayreagentlist==true) then
-			ATSWOFReagentListButton:SetChecked(true);
-		else
-			ATSWOFReagentListButton:SetChecked(false);
-		end
-		if(atsw_newrecipelinks==true) then
-			ATSWOFNewRecipeLinkButton:SetChecked(true);
-		else
-			ATSWOFNewRecipeLinkButton:SetChecked(false);
-		end
-		ShowUIPanel(ATSWOptionsFrame);
+		ATSWOFUnifiedCounterButton:SetChecked(atsw_multicount == true);
+		ATSWOFSeparateCounterButton:SetChecked(atsw_multicount ~= true);
+		ATSWOFIncludeBankButton:SetChecked(atsw_considerbank == true);
+		ATSWOFIncludeAltsButton:SetChecked(atsw_consideralts == true);
+		ATSWOFIncludeMerchantsButton:SetChecked(atsw_considermerchants == true);
+		ATSWOFAutoBuyButton:SetChecked(atsw_autobuy == true);
+		ATSWOFTooltipButton:SetChecked(atsw_recipetooltip == true);
+		ATSWOFShoppingListButton:SetChecked(atsw_displayshoppinglist == true);
+		ATSWOFReagentListButton:SetChecked(atsw_displayreagentlist == true);
+		ATSWOFNewRecipeLinkButton:SetChecked(atsw_newrecipelinks == true);
+		ATSWOptionsFrame:Show();
 	end
 end
 
 function ATSW_ToggleCSFrame()
-	ShowUIPanel(ATSWCSFrame);
+	if ATSWCSFrame:IsVisible() then
+		ATSWCSFrame:Hide();
+	else
+		ATSWCSFrame:Show();
+	end
 end
 
 -- tooltip functions
 
-atsw_recipetooltip=true;
+atsw_recipetooltip = true;
 
-function ATSW_DisplayTradeskillTooltip()
-	if(atsw_recipetooltip==false) then return; end
-	ATSWTradeskillTooltip:SetOwner(this, "ANCHOR_BOTTOMRIGHT",-300);
-	ATSWTradeskillTooltip:SetBackdropColor(0,0,0,1);
-
-	local tradeskillid=this:GetID();
-	local skillName, skillType, numAvailable;
-	local listpos=ATSW_GetSkillListingPos(tradeskillid);
-	if(atsw_skilllisting[listpos]) then
-		skillName = atsw_skilllisting[listpos].name;
-		skillType = atsw_skilllisting[listpos].type;
-	else
-		skillName=nil;
-		akillType=nil;
+function ATSW_DisplayTradeskillTooltip(self)
+	if atsw_recipetooltip == false then return; end
+	ATSWTradeskillTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT", -300, 0);
+	if ATSWTradeskillTooltip.SetBackdropColor then
+		ATSWTradeskillTooltip:SetBackdropColor(0, 0, 0, 1);
 	end
 
-	if(skillName and skillType ~= "header") then
+	local recipeID = self:GetID();
+	local skillName, skillType;
+	local listpos = ATSW_GetSkillListingPos(recipeID);
+	if listpos ~= -1 and atsw_skilllisting[listpos] then
+		skillName = atsw_skilllisting[listpos].name;
+		skillType = atsw_skilllisting[listpos].type;
+	elseif atsw_tradeskillByRecipeID[recipeID] then
+		skillName = atsw_tradeskillByRecipeID[recipeID].name;
+		skillType = atsw_tradeskillByRecipeID[recipeID].type;
+	end
+
+	if skillName and skillType ~= "header" then
+		ATSWTradeskillTooltip:ClearLines();
 		ATSWTradeskillTooltip:AddLine(skillName);
-		local color=ATSWTypeColor[skillType];
-		if(color) then
+		local color = ATSWTypeColor[skillType];
+		if color and ATSWTradeskillTooltipTextLeft1 then
 			ATSWTradeskillTooltipTextLeft1:SetVertexColor(color.r, color.g, color.b);
 		end
-		ATSWTradeskillTooltip:AddLine(ATSW_GetNumItemsPossibleWithInventory(skillName)..ATSW_TOOLTIP_PRODUCABLE);
-		ATSWTradeskillTooltipTextLeft2:SetVertexColor(1, 1, 1);
+		ATSWTradeskillTooltip:AddLine(ATSW_GetNumItemsPossibleWithInventory(recipeID) .. ATSW_TOOLTIP_PRODUCABLE);
+		if ATSWTradeskillTooltipTextLeft2 then
+			ATSWTradeskillTooltipTextLeft2:SetVertexColor(1, 1, 1);
+		end
 		ATSWTradeskillTooltip:AddLine(" ");
 		ATSWTradeskillTooltip:AddLine(ATSW_TOOLTIP_NECESSARY);
 
-		ATSW_NoteNecessaryItemsForTradeskill(skillName,1);
-		for i=1,20,1 do
-			if(atsw_necessaryitems[i]) then
-				local items_inventory=ATSWInv_GetItemCount(atsw_necessaryitems[i].name);
-				local items_bank=ATSWBank_GetItemCount(atsw_necessaryitems[i].name);
-				local items_alt=ATSWAlt_GetItemCount(atsw_necessaryitems[i].name);
-				local items_missing=items_inventory+items_bank+items_alt-atsw_necessaryitems[i].cnt;
-				local items_merchant="";
-				if(ATSWMerchant_CheckIfAvailable(atsw_necessaryitems[i].name)==true) then
-					items_merchant=ATSW_TOOLTIP_BUYABLE;
-				end				
-				ATSWTradeskillTooltip:AddLine(atsw_necessaryitems[i].cnt.."x "..atsw_necessaryitems[i].name.." ("..items_inventory.." / "..items_bank.." / "..items_alt..")"..items_merchant);
-				local r,g,b=ATSW_GetLinkColorRGB(atsw_necessaryitems[i].link);
-				getglobal("ATSWTradeskillTooltipTextLeft"..(4+i)):SetVertexColor(r/256, g/256, b/256);
+		ATSW_NoteNecessaryItemsForTradeskill(recipeID, 1);
+		for i = 1, 20, 1 do
+			local nec = atsw_necessaryitems[i];
+			if nec then
+				local items_inventory = ATSWInv_GetItemCount(nec.name, nec.itemID);
+				local items_bank = ATSWBank_GetItemCount(nec.name, nec.itemID);
+				local items_alt = ATSWAlt_GetItemCount(nec.name, nil, nec.itemID);
+				local items_merchant = "";
+				if ATSWMerchant_CheckIfAvailable(nec.name, nec.itemID) == true then
+					items_merchant = ATSW_TOOLTIP_BUYABLE;
+				end
+				ATSWTradeskillTooltip:AddLine(nec.cnt .. "x " .. nec.name .. " (" .. items_inventory .. " / " .. items_bank .. " / " .. items_alt .. ")" .. items_merchant);
+				local r, g, b = ATSW_GetLinkColorRGB(nec.link);
+				local line = _G["ATSWTradeskillTooltipTextLeft" .. (4 + i)];
+				if line and (r > 0 or g > 0 or b > 0) then
+					line:SetVertexColor(r / 255, g / 255, b / 255);
+				end
 			end
 		end
 		ATSWTradeskillTooltip:AddLine(ATSW_TOOLTIP_LEGEND);
-		
 		ATSWTradeskillTooltip:Show();
 	end
 end
 
 function ATSW_GetLinkColor(link)
-	if(link) then
-    		local _,_,color = string.find(link, "^.*|cff(.-)|.*$");
-	    	return color;
- 	else
-    		return nil;
+	if link then
+		local _, _, color = string.find(link, "^.*|cff(.-)|.*$");
+		return color;
 	end
+	return nil;
 end
 
 function ATSW_GetLinkColorRGB(link)
-	if(link) then
-		local color=ATSW_HexToDec(ATSW_GetLinkColor(link));
-		local r=math.floor(color/65536);
-		local g=math.floor((color-r*65536)/256);
-		local b=math.floor((color-r*65536-g*256));
-		return r,g,b;
-	else
-		return 0,0,0;
+	if link then
+		local hex = ATSW_GetLinkColor(link);
+		if hex then
+			local color = ATSW_HexToDec(hex);
+			local r = math.floor(color / 65536);
+			local g = math.floor((color - r * 65536) / 256);
+			local b = math.floor(color - r * 65536 - g * 256);
+			return r, g, b;
+		end
 	end
+	return 255, 255, 255;
 end
 
 -- item count functions
 
-atsw_considerbank=false;
-atsw_consideralts=false;
-atsw_considermerchants=false;
-atsw_multicount=true;
+atsw_considerbank = false;
+atsw_consideralts = false;
+atsw_considermerchants = false;
+atsw_multicount = true;
 
-function ATSW_GetItemCountMinusQueuedAndTemporary(itemname)
-	if(atsw_temporaryitemlist[itemname]) then
-		return ATSW_GetItemCountMinusQueued(itemname)-atsw_temporaryitemlist[itemname];
-	else
-		return ATSW_GetItemCountMinusQueued(itemname);
-	end
+function ATSW_GetItemCountMinusQueuedAndTemporary(key, fallbackName)
+	local temp = atsw_temporaryitemlist[key] or 0;
+	return ATSW_GetItemCountMinusQueued(key, fallbackName) - temp;
 end
 
-function ATSW_GetItemCountMinusQueued(itemname)
-	local getitemcount=ATSWInv_GetItemCount(itemname);
-	if(atsw_considerbank==true) then
-		getitemcount=getitemcount+ATSWBank_GetItemCount(itemname);
-	end
-	if(atsw_considermerchants==true) then
-		if(atsw_merchantlist[itemname]) then 
-			getitemcount=getitemcount+99999;
+function ATSW_GetItemCountMinusQueued(key, fallbackName)
+	local itemID = type(key) == "number" and key or nil;
+	local itemname = fallbackName or (type(key) == "string" and key) or (itemID and ATSW_API.GetItemNameByID(itemID));
+
+	local getitemcount = 0;
+	if itemID and C_Item and C_Item.GetItemCount then
+		getitemcount = ATSW_API.GetItemCount(itemID, atsw_considerbank == true, false, atsw_considerbank == true, atsw_considerbank == true);
+	else
+		getitemcount = ATSWInv_GetItemCount(itemname, itemID);
+		if atsw_considerbank == true then
+			getitemcount = getitemcount + ATSWBank_GetItemCount(itemname, itemID);
 		end
 	end
-	if(atsw_consideralts==true) then
-		getitemcount=getitemcount+ATSWAlt_GetItemCount(itemname);
+
+	if atsw_considermerchants == true then
+		if ATSWMerchant_CheckIfAvailable(itemname, itemID) then
+			getitemcount = getitemcount + 99999;
+		end
 	end
-	if(atsw_queueditemlist[itemname]) then
-		return getitemcount-atsw_queueditemlist[itemname];
-	else
-		return getitemcount;
+	if atsw_consideralts == true then
+		getitemcount = getitemcount + ATSWAlt_GetItemCount(itemname, nil, itemID);
 	end
+
+	local queued = (itemID and atsw_queueditemlist[itemID]) or (itemname and atsw_queueditemlist[itemname]) or 0;
+	return getitemcount - queued;
 end
 
--- inventory functions
+-- inventory functions (C_Container & C_Item)
 
 function ATSWInv_GetItemName(bag, slot)
-	local link = GetContainerItemLink(bag, slot);
-	if(link) then
-    	local _,_,name = string.find(link, "^.*%[(.*)%].*$");
-    	return name;
- 	else
-    	return nil;
-    end
+	local link = ATSW_API.GetContainerItemLink(bag, slot);
+	if link then
+		local _, _, name = string.find(link, "^.*%[(.*)%].*$");
+		return name;
+	end
+	return nil;
 end
 
-atsw_itemlist={};
-atsw_queueditemlist={};
-atsw_temporaryitemlist={};
+atsw_itemlist = {};
+atsw_queueditemlist = {};
+atsw_temporaryitemlist = {};
 
 function ATSWInv_UpdateItemList()
-	if(atsw_incombat==true) then return; end
-	if(not atsw_itemlist[GetRealmName()]) then
-		atsw_itemlist[GetRealmName()]={};
-	end
-	atsw_itemlist[GetRealmName()][UnitName("player")]={};
-	for container=0, 4, 1 do
-		for slot=1, GetContainerNumSlots(container), 1 do
-			local itemname=ATSWInv_GetItemName(container,slot);
-			if(itemname) then
-				local _, itemcount=GetContainerItemInfo(container, slot);
-				if(atsw_itemlist[GetRealmName()][UnitName("player")][itemname]) then
-					atsw_itemlist[GetRealmName()][UnitName("player")][itemname]=atsw_itemlist[GetRealmName()][UnitName("player")][itemname]+itemcount;
-				else
-					atsw_itemlist[GetRealmName()][UnitName("player")][itemname]=itemcount;
-					--table.setn(atsw_itemlist[GetRealmName()][UnitName("player")],table.getn(atsw_itemlist[GetRealmName()][UnitName("player")])+1);
+	if atsw_incombat == true then return; end
+	local realm = GetRealmName();
+	local player = UnitName("player");
+	if not atsw_itemlist[realm] then atsw_itemlist[realm] = {}; end
+	if not atsw_itemlist_ids[realm] then atsw_itemlist_ids[realm] = {}; end
+	atsw_itemlist[realm][player] = {};
+	atsw_itemlist_ids[realm][player] = {};
+
+	local maxBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5;
+	for container = 0, maxBag, 1 do
+		local numSlots = ATSW_API.GetContainerNumSlots(container);
+		for slot = 1, numSlots, 1 do
+			local _, itemcount, _, link, itemID = ATSW_API.GetContainerItemInfo(container, slot);
+			if link then
+				local _, _, itemname = string.find(link, "^.*%[(.*)%].*$");
+				if itemname then
+					atsw_itemlist[realm][player][itemname] = (atsw_itemlist[realm][player][itemname] or 0) + (itemcount or 1);
+				end
+				if itemID then
+					atsw_itemlist_ids[realm][player][itemID] = (atsw_itemlist_ids[realm][player][itemID] or 0) + (itemcount or 1);
 				end
 			end
 		end
 	end
-	if(ATSWFrame:IsVisible()) then ATSWFrame_Update(); end
+	if ATSWFrame:IsVisible() then ATSWFrame_Update(); end
 end
 
-function ATSWInv_GetItemCount(itemname)
-	if(atsw_itemlist[GetRealmName()]) then
-		if(atsw_itemlist[GetRealmName()][UnitName("player")]) then
-			if(atsw_itemlist[GetRealmName()][UnitName("player")][itemname]) then
-				return atsw_itemlist[GetRealmName()][UnitName("player")][itemname];
-			end
-		end
+function ATSWInv_GetItemCount(itemname, itemID)
+	if itemID and C_Item and C_Item.GetItemCount then
+		return ATSW_API.GetItemCount(itemID, false, false, false, false);
+	end
+	local realm = GetRealmName();
+	local player = UnitName("player");
+	if itemID and atsw_itemlist_ids[realm] and atsw_itemlist_ids[realm][player] and atsw_itemlist_ids[realm][player][itemID] then
+		return atsw_itemlist_ids[realm][player][itemID];
+	end
+	if itemname and atsw_itemlist[realm] and atsw_itemlist[realm][player] and atsw_itemlist[realm][player][itemname] then
+		return atsw_itemlist[realm][player][itemname];
 	end
 	return 0;
 end
 
 function ATSWInv_UpdateQueuedItemList()
-	atsw_queueditemlist={};
-	for i=1,table.getn(atsw_queue),1 do
-		for j=1,table.getn(atsw_tradeskilllist),1 do
-			if(atsw_tradeskilllist[j].name==atsw_queue[i].name) then
-				for k=1,table.getn(atsw_tradeskilllist[j].reagents),1 do
-					if(atsw_tradeskilllist[j].reagents[k]) then
-						if(atsw_queueditemlist[atsw_tradeskilllist[j].reagents[k].name]) then
-							atsw_queueditemlist[atsw_tradeskilllist[j].reagents[k].name]=atsw_queueditemlist[atsw_tradeskilllist[j].reagents[k].name]+atsw_tradeskilllist[j].reagents[k].count*atsw_queue[i].count;
-						else
-							atsw_queueditemlist[atsw_tradeskilllist[j].reagents[k].name]=atsw_tradeskilllist[j].reagents[k].count*atsw_queue[i].count;
-							--table.setn(atsw_queueditemlist,table.getn(atsw_queueditemlist)+1);
-						end
+	atsw_queueditemlist = {};
+	for i = 1, #atsw_queue, 1 do
+		local job = atsw_queue[i];
+		local entry = ATSW_ResolveRecipeEntry(job.recipeID or job.name);
+		if entry then
+			for k = 1, #entry.reagents, 1 do
+				local r = entry.reagents[k];
+				if r then
+					local amount = r.count * job.count;
+					if r.itemID then
+						atsw_queueditemlist[r.itemID] = (atsw_queueditemlist[r.itemID] or 0) + amount;
+					end
+					if r.name then
+						atsw_queueditemlist[r.name] = (atsw_queueditemlist[r.name] or 0) + amount;
 					end
 				end
 			end
 		end
-	end	
+	end
 end
 
 function ATSWInv_FindBagForItem(name, count)
-	local itemName, itemLink, itemRarity, itemLevel, itemMinLevel, itemType, itemSubType, itemStackCount, itemEquipLoc, itemTexture = GetItemInfo(name);
-	if(itemName==nil) then return; end
-	local possiblecontainer=nil;
-	for container=0, 4, 1 do
-		for slot=1, GetContainerNumSlots(container), 1 do
-			local bagitemname=ATSWInv_GetItemName(container,slot);
-			if(bagitemname) then
-				if(bagitemname==name) then
-					local _, itemcount, locked=GetContainerItemInfo(container, slot);
-					local freeslots=itemStackCount-itemcount;
-					if(freeslots>=count and locked==nil) then
+	local itemName, _, _, _, _, _, _, itemStackCount = ATSW_API.GetItemInfo(name);
+	if itemName == nil then return nil; end
+	local possiblecontainer = nil;
+	local maxBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5;
+	for container = 0, maxBag, 1 do
+		for slot = 1, ATSW_API.GetContainerNumSlots(container), 1 do
+			local _, itemcount, locked, link = ATSW_API.GetContainerItemInfo(container, slot);
+			if link then
+				local _, _, bagitemname = string.find(link, "^.*%[(.*)%].*$");
+				if bagitemname == name then
+					local freeslots = (itemStackCount or 1) - (itemcount or 1);
+					if freeslots >= count and not locked then
 						return container;
 					end
 				end
 			else
-				if(possiblecontainer==nil) then
-					possiblecontainer=container;
+				if possiblecontainer == nil then
+					possiblecontainer = container;
 				end
 			end
 		end
@@ -2526,85 +2735,101 @@ function ATSWInv_FindBagForItem(name, count)
 	return possiblecontainer;
 end
 
-
 -- bank functions
 
-atsw_bankitemlist={};
+atsw_bankitemlist = {};
 
 function ATSWBank_UpdateBankList()
-	if(atsw_bankopened==true) then
-		if(not atsw_bankitemlist[GetRealmName()]) then
-			atsw_bankitemlist[GetRealmName()]={};
+	if atsw_bankopened == true then
+		local realm = GetRealmName();
+		local player = UnitName("player");
+		if not atsw_bankitemlist[realm] then atsw_bankitemlist[realm] = {}; end
+		if not atsw_bankitemlist_ids[realm] then atsw_bankitemlist_ids[realm] = {}; end
+		atsw_bankitemlist[realm][player] = {};
+		atsw_bankitemlist_ids[realm][player] = {};
+
+		local bankContainers = {};
+		if Enum and Enum.BagIndex then
+			if Enum.BagIndex.Bank then table.insert(bankContainers, Enum.BagIndex.Bank); end
+			if Enum.BagIndex.Reagentbank then table.insert(bankContainers, Enum.BagIndex.Reagentbank); end
+		elseif BANK_CONTAINER then
+			table.insert(bankContainers, BANK_CONTAINER);
 		end
-		atsw_bankitemlist[GetRealmName()][UnitName("player")]={};
-		for slot=1, 28, 1 do
-			local name=ATSWInv_GetItemName(BANK_CONTAINER,slot);
-			if(name) then
-				local icon, count = GetContainerItemInfo(BANK_CONTAINER, slot);
-				ATSWBank_AddToBankList(name,count);
-			end
+
+		local firstBankBag = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 4) + 1;
+		local lastBankBag = firstBankBag + (NUM_BANKBAGSLOTS or 7) - 1;
+		for bag = firstBankBag, lastBankBag do
+			table.insert(bankContainers, bag);
 		end
-		for container=5, 12, 1 do
-			for slot=1, GetContainerNumSlots(container), 1 do
-				local name=ATSWInv_GetItemName(container,slot);
-				if(name) then
-					local icon, count = GetContainerItemInfo(container, slot);
-					ATSWBank_AddToBankList(name,count);
+
+		for _, container in ipairs(bankContainers) do
+			local numSlots = ATSW_API.GetContainerNumSlots(container);
+			for slot = 1, numSlots, 1 do
+				local _, count, _, link, itemID = ATSW_API.GetContainerItemInfo(container, slot);
+				if link then
+					local _, _, name = string.find(link, "^.*%[(.*)%].*$");
+					if name then
+						ATSWBank_AddToBankList(name, count or 1, itemID);
+					end
 				end
 			end
 		end
 	end
 end
 
-function ATSWBank_AddToBankList(name,count)
-	if(not atsw_bankitemlist[GetRealmName()]) then
-		atsw_bankitemlist[GetRealmName()]={};
-	end
-	if(not atsw_bankitemlist[GetRealmName()][UnitName("player")]) then
-		atsw_bankitemlist[GetRealmName()][UnitName("player")]={};
-	end
-	if(atsw_bankitemlist[GetRealmName()][UnitName("player")][name]) then
-		atsw_bankitemlist[GetRealmName()][UnitName("player")][name]=atsw_bankitemlist[GetRealmName()][UnitName("player")][name]+count;
-	else
-		atsw_bankitemlist[GetRealmName()][UnitName("player")][name]=count;
+function ATSWBank_AddToBankList(name, count, itemID)
+	local realm = GetRealmName();
+	local player = UnitName("player");
+	if not atsw_bankitemlist[realm] then atsw_bankitemlist[realm] = {}; end
+	if not atsw_bankitemlist[realm][player] then atsw_bankitemlist[realm][player] = {}; end
+	atsw_bankitemlist[realm][player][name] = (atsw_bankitemlist[realm][player][name] or 0) + count;
+	if itemID then
+		if not atsw_bankitemlist_ids[realm] then atsw_bankitemlist_ids[realm] = {}; end
+		if not atsw_bankitemlist_ids[realm][player] then atsw_bankitemlist_ids[realm][player] = {}; end
+		atsw_bankitemlist_ids[realm][player][itemID] = (atsw_bankitemlist_ids[realm][player][itemID] or 0) + count;
 	end
 end
 
-function ATSWBank_GetItemCount(name)
-	if(atsw_bankitemlist[GetRealmName()]) then
-		if(atsw_bankitemlist[GetRealmName()][UnitName("player")]) then
-			if(atsw_bankitemlist[GetRealmName()][UnitName("player")][name]) then
-				return atsw_bankitemlist[GetRealmName()][UnitName("player")][name];
-			end	
-		end
+function ATSWBank_GetItemCount(name, itemID)
+	if itemID and C_Item and C_Item.GetItemCount then
+		local total = ATSW_API.GetItemCount(itemID, true, false, true, true);
+		local inv = ATSW_API.GetItemCount(itemID, false, false, false, false);
+		return math.max(0, total - inv);
+	end
+	local realm = GetRealmName();
+	local player = UnitName("player");
+	if atsw_bankitemlist[realm] and atsw_bankitemlist[realm][player] and atsw_bankitemlist[realm][player][name] then
+		return atsw_bankitemlist[realm][player][name];
 	end
 	return 0;
 end
 
 function ATSWBank_FetchItemsFromBank(reqname, reqcount)
-	if(atsw_bankopened==true) then
-		for slot=1, 28, 1 do
-			local name=ATSWInv_GetItemName(BANK_CONTAINER,slot);
-			if(name and name==reqname) then
-				local icon, count = GetContainerItemInfo(BANK_CONTAINER, slot);
-				local fetchcount=reqcount;
-				if(reqcount>count) then fetchcount=count; end
-				if(fetchcount>0) then
-					ATSWBankFetchItem(name, BANK_CONTAINER, slot, fetchcount, count);
-					reqcount=reqcount-fetchcount;
-				end
-			end
+	if atsw_bankopened == true then
+		local bankContainers = {};
+		if Enum and Enum.BagIndex and Enum.BagIndex.Bank then
+			table.insert(bankContainers, Enum.BagIndex.Bank);
+		elseif BANK_CONTAINER then
+			table.insert(bankContainers, BANK_CONTAINER);
 		end
-		for container=5, 11, 1 do
-			for slot=1, GetContainerNumSlots(container), 1 do
-				local name=ATSWInv_GetItemName(container,slot);
-				if(name and name==reqname) then
-					local icon, count = GetContainerItemInfo(container, slot);
-					local fetchcount=reqcount;
-					if(reqcount>count) then fetchcount=count; end
-					if(fetchcount>0) then
-						ATSWBankFetchItem(name, container, slot, fetchcount, count);
-						reqcount=reqcount-fetchcount;
+		local firstBankBag = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 4) + 1;
+		local lastBankBag = firstBankBag + (NUM_BANKBAGSLOTS or 7) - 1;
+		for bag = firstBankBag, lastBankBag do
+			table.insert(bankContainers, bag);
+		end
+
+		for _, container in ipairs(bankContainers) do
+			for slot = 1, ATSW_API.GetContainerNumSlots(container), 1 do
+				local _, count, _, link = ATSW_API.GetContainerItemInfo(container, slot);
+				if link then
+					local _, _, name = string.find(link, "^.*%[(.*)%].*$");
+					if name and name == reqname then
+						local fetchcount = math.min(reqcount, count or 1);
+						if fetchcount > 0 then
+							ATSWBankFetchItem(name, container, slot, fetchcount, count or 1);
+							reqcount = reqcount - fetchcount;
+							if reqcount <= 0 then return; end
+						end
 					end
 				end
 			end
@@ -2614,185 +2839,170 @@ end
 
 function ATSWBankFetchItem(name, bag, slot, reqcount, totalcount)
 	ClearCursor();
-	if(totalcount==1 or reqcount==totalcount) then
-		PickupContainerItem(bag, slot);
+	if totalcount == 1 or reqcount == totalcount then
+		ATSW_API.PickupContainerItem(bag, slot);
 	else
-		SplitContainerItem(bag, slot, reqcount);
+		ATSW_API.SplitContainerItem(bag, slot, reqcount);
 	end
-	local container=ATSWInv_FindBagForItem(name, reqcount);
-	if(container==nil or container==0) then PutItemInBackpack(); end
-	if(container==1) then PutItemInBag(20); end
-	if(container==2) then PutItemInBag(21); end
-	if(container==3) then PutItemInBag(22); end
-	if(container==4) then PutItemInBag(23); end
+	local container = ATSWInv_FindBagForItem(name, reqcount);
+	if container == nil or container == 0 then
+		PutItemInBackpack();
+	elseif C_Container and C_Container.ContainerIDToInventoryID then
+		PutItemInBag(C_Container.ContainerIDToInventoryID(container));
+	end
 end
 
 -- alternative character functions
 
-atsw_playernames={};
-
-function ATSWAlt_GetItemCount(name, player)
-	return ATSWAlt_GetItemCountInInventory(name, player)+ATSWAlt_GetItemCountInBank(name, player);	
+function ATSWAlt_GetItemCount(name, player, itemID)
+	return ATSWAlt_GetItemCountInInventory(name, player, itemID) + ATSWAlt_GetItemCountInBank(name, player, itemID);
 end
 
-function ATSWAlt_GetItemCountInInventory(name, player)
-	local itemcount=0;
-	if(atsw_itemlist[GetRealmName()]) then
-		atsw_playernames={};
-		table.foreach(atsw_itemlist[GetRealmName()],ATSWAlt_TableIterator);
-		for i=1,table.getn(atsw_playernames),1 do
-			if(atsw_itemlist[GetRealmName()][atsw_playernames[i]] and (player==atsw_playernames[i] or player==nil)) then
-				if(atsw_itemlist[GetRealmName()][atsw_playernames[i]][name]) then
-					itemcount=itemcount+atsw_itemlist[GetRealmName()][atsw_playernames[i]][name];
+function ATSWAlt_GetItemCountInInventory(name, player, itemID)
+	local itemcount = 0;
+	local realm = GetRealmName();
+	local current = UnitName("player");
+	if atsw_itemlist[realm] then
+		for altName, inv in pairs(atsw_itemlist[realm]) do
+			if altName ~= current and (player == nil or player == altName) then
+				if itemID and atsw_itemlist_ids[realm] and atsw_itemlist_ids[realm][altName] and atsw_itemlist_ids[realm][altName][itemID] then
+					itemcount = itemcount + atsw_itemlist_ids[realm][altName][itemID];
+				elseif inv and inv[name] then
+					itemcount = itemcount + inv[name];
 				end
 			end
 		end
 	end
-	return itemcount;	
+	return itemcount;
 end
 
-function ATSWAlt_GetItemCountInBank(name, player)
-	local itemcount=0;
-	if(atsw_bankitemlist[GetRealmName()]) then
-		atsw_playernames={};
-		table.foreach(atsw_bankitemlist[GetRealmName()],ATSWAlt_TableIterator);
-		for i=1,table.getn(atsw_playernames),1 do
-			if(atsw_bankitemlist[GetRealmName()][atsw_playernames[i]] and (player==atsw_playernames[i] or player==nil)) then
-				if(atsw_bankitemlist[GetRealmName()][atsw_playernames[i]][name]) then
-					itemcount=itemcount+atsw_bankitemlist[GetRealmName()][atsw_playernames[i]][name];
+function ATSWAlt_GetItemCountInBank(name, player, itemID)
+	local itemcount = 0;
+	local realm = GetRealmName();
+	local current = UnitName("player");
+	if atsw_bankitemlist[realm] then
+		for altName, bank in pairs(atsw_bankitemlist[realm]) do
+			if altName ~= current and (player == nil or player == altName) then
+				if itemID and atsw_bankitemlist_ids[realm] and atsw_bankitemlist_ids[realm][altName] and atsw_bankitemlist_ids[realm][altName][itemID] then
+					itemcount = itemcount + atsw_bankitemlist_ids[realm][altName][itemID];
+				elseif bank and bank[name] then
+					itemcount = itemcount + bank[name];
 				end
 			end
 		end
 	end
-	return itemcount;	
-end
-
-function ATSWAlt_TableIterator(key,value)
-	if(key~=UnitName("player")) then table.insert(atsw_playernames,key); end
+	return itemcount;
 end
 
 function ATSWAlt_GetItemLocation(name)
-	ATSW_DisplayMessage(ATSW_ALTLIST1..name..ATSW_ALTLIST2);
-	if(atsw_itemlist[GetRealmName()]) then
-		atsw_playernames={};
-		table.foreach(atsw_itemlist[GetRealmName()],ATSWAlt_TableIterator);
-		for i=1,table.getn(atsw_playernames),1 do
-			if(atsw_itemlist[GetRealmName()][atsw_playernames[i]]) then
-				if(atsw_itemlist[GetRealmName()][atsw_playernames[i]][name]) then
-					ATSW_DisplayMessage(atsw_itemlist[GetRealmName()][atsw_playernames[i]][name].."x "..ATSW_ALTLIST3..atsw_playernames[i]);
-				end
+	ATSW_DisplayMessage(ATSW_ALTLIST1 .. name .. ATSW_ALTLIST2);
+	local realm = GetRealmName();
+	local current = UnitName("player");
+	if atsw_itemlist[realm] then
+		for altName, inv in pairs(atsw_itemlist[realm]) do
+			if altName ~= current and inv[name] then
+				ATSW_DisplayMessage(inv[name] .. "x " .. ATSW_ALTLIST3 .. altName);
 			end
 		end
 	end
-	if(atsw_bankitemlist[GetRealmName()]) then
-		atsw_playernames={};
-		table.foreach(atsw_bankitemlist[GetRealmName()],ATSWAlt_TableIterator);
-		for i=1,table.getn(atsw_playernames),1 do
-			if(atsw_bankitemlist[GetRealmName()][atsw_playernames[i]]) then
-				if(atsw_bankitemlist[GetRealmName()][atsw_playernames[i]][name]) then
-					ATSW_DisplayMessage(atsw_bankitemlist[GetRealmName()][atsw_playernames[i]][name].."x "..ATSW_ALTLIST4..atsw_playernames[i]);
-				end
+	if atsw_bankitemlist[realm] then
+		for altName, bank in pairs(atsw_bankitemlist[realm]) do
+			if altName ~= current and bank[name] then
+				ATSW_DisplayMessage(bank[name] .. "x " .. ATSW_ALTLIST4 .. altName);
 			end
 		end
 	end
 end
 
--- auction functions
+-- auction house functions (updated for AuctionHouseFrame in 12.x)
 
-atsw_displayshoppinglist=true;
+atsw_displayshoppinglist = true;
 
 function ATSWAuction_ShowShoppingList()
-	if(AuctionFrame:IsVisible() and ATSWAuction_UpdateReagentList()>0 and atsw_displayshoppinglist) then
+	local ahFrame = AuctionHouseFrame or AuctionFrame;
+	if ahFrame and ahFrame:IsVisible() and ATSWAuction_UpdateReagentList() > 0 and atsw_displayshoppinglist then
 		ATSWShoppingListFrame:Show();
-		ATSWShoppingListFrame:SetPoint("TOPLEFT","AuctionFrame","TOPLEFT",353,-436);
+		ATSWShoppingListFrame:ClearAllPoints();
+		ATSWShoppingListFrame:SetPoint("TOPLEFT", ahFrame, "TOPRIGHT", 8, 0);
 		ATSW_NoteNecessaryItemsForQueue();
 		ATSWAuction_UpdateReagentList();
 	end
 end
 
 function ATSWAuction_HideShoppingList()
-	ATSWShoppingListFrame:Hide();	
+	ATSWShoppingListFrame:Hide();
 end
 
 function ATSWAuction_UpdateReagentList()
-	local necessary={};
-	local charname, skillname, skillarrays, k, v;
-	if(atsw_savednecessaryitems) then
-		for charname, skillarrays in pairs(atsw_savednecessaryitems) do
-			if(skillarrays) then
-				for skillname, necessaryitems in pairs(skillarrays) do
-					for k, v in pairs(necessaryitems) do
-						table.insert(necessary, {name=v.name,count=v.cnt,link=v.link});
+	local necessary = {};
+	if atsw_savednecessaryitems then
+		for _, skillarrays in pairs(atsw_savednecessaryitems) do
+			if skillarrays then
+				for _, necessaryitems in pairs(skillarrays) do
+					for _, v in pairs(necessaryitems) do
+						table.insert(necessary, { name = v.name, count = v.cnt, link = v.link, itemID = v.itemID });
 					end
 				end
 			end
 		end
 	end
-	local reagents=table.getn(necessary);
-	local offset=FauxScrollFrame_GetOffset(ATSWSLScrollFrame);
-	for i=1,5,1 do
-		local count=getglobal("ATSWSLFReagent"..i.."Count");
-		local item=getglobal("ATSWSLFReagent"..i.."Item");
-		local inv=getglobal("ATSWSLFReagent"..i.."Inventory");
-		local bank=getglobal("ATSWSLFReagent"..i.."Bank");
-		local merchant=getglobal("ATSWSLFReagent"..i.."Merchant");
-		local alt=getglobal("ATSWSLFReagent"..i.."Alt");
-		local missing=getglobal("ATSWSLFReagent"..i.."Missing");
-		if(necessary[offset+i]) then
-			local items_inventory=ATSWInv_GetItemCount(necessary[offset+i].name);
-			local items_bank=ATSWBank_GetItemCount(necessary[offset+i].name);
-			local items_alt=ATSWAlt_GetItemCount(necessary[offset+i].name);
-			local items_missing=items_inventory+items_bank+items_alt-necessary[offset+i].count;
-			local items_merchant=ATSWMerchant_CheckIfAvailable(necessary[offset+i].name);
-			count:SetText(necessary[offset+i].count.."x");
+	local reagents = #necessary;
+	local offset = ATSW_FauxScrollFrame_GetOffset(ATSWSLScrollFrame);
+	for i = 1, 5, 1 do
+		local count = _G["ATSWSLFReagent" .. i .. "Count"];
+		local item = _G["ATSWSLFReagent" .. i .. "Item"];
+		local inv = _G["ATSWSLFReagent" .. i .. "Inventory"];
+		local bank = _G["ATSWSLFReagent" .. i .. "Bank"];
+		local merchant = _G["ATSWSLFReagent" .. i .. "Merchant"];
+		local alt = _G["ATSWSLFReagent" .. i .. "Alt"];
+		local missing = _G["ATSWSLFReagent" .. i .. "Missing"];
+		local nec = necessary[offset + i];
+		if nec then
+			local items_inventory = ATSWInv_GetItemCount(nec.name, nec.itemID);
+			local items_bank = ATSWBank_GetItemCount(nec.name, nec.itemID);
+			local items_alt = ATSWAlt_GetItemCount(nec.name, nil, nec.itemID);
+			local items_missing = items_inventory + items_bank + items_alt - nec.count;
+			local items_merchant = ATSWMerchant_CheckIfAvailable(nec.name, nec.itemID);
+
+			count:SetText(nec.count .. "x");
 			count:Disable();
 			count:Show();
-			item:SetText("["..necessary[offset+i].name.."]");
-			item.link=necessary[offset+i].link;			
-			item.itemname=necessary[offset+i].name;
+			item:SetText("[" .. nec.name .. "]");
+			item.link = nec.link;
+			item.itemID = nec.itemID;
+			item.itemname = nec.name;
 			item:Show();
+
 			inv:SetText(items_inventory);
 			inv:Disable();
 			inv:Show();
-			if(items_inventory>=necessary[offset+i].count) then
-				inv:SetDisabledTextColor(0,1,0);
-			else
-				inv:SetDisabledTextColor(1,0,0);
-			end
+			ATSW_SetButtonTextColor(inv, items_inventory >= nec.count and 0 or 1, items_inventory >= nec.count and 1 or 0, 0);
+
 			bank:SetText(items_bank);
 			bank:Disable();
 			bank:Show();
-			if(items_bank>=necessary[offset+i].count) then
-				bank:SetDisabledTextColor(0,1,0);
-			else
-				bank:SetDisabledTextColor(1,0,0);
-			end
+			ATSW_SetButtonTextColor(bank, items_bank >= nec.count and 0 or 1, items_bank >= nec.count and 1 or 0, 0);
+
 			merchant:SetText("X");
 			merchant:Disable();
-			if(items_merchant==true) then
-				merchant:Show();
-			else
-				merchant:Hide();
-			end
+			if items_merchant == true then merchant:Show(); else merchant:Hide(); end
+
 			alt:SetText(items_alt);
-			if(items_alt>0) then
+			if items_alt > 0 then
 				alt:Enable();
-				alt.itemname=necessary[offset+i].name;
+				alt.itemname = nec.name;
 			else
 				alt:Disable();
 			end
 			alt:Show();
-			if(items_alt>=necessary[offset+i].count) then
-				alt:SetDisabledTextColor(0,1,0);
-			else
-				alt:SetDisabledTextColor(1,0,0);
-			end
-			if(items_missing>=0) then
-				missing:SetText("+"..items_missing);
-				missing:SetDisabledTextColor(0,1,0);
+			ATSW_SetButtonTextColor(alt, items_alt >= nec.count and 0 or 1, items_alt >= nec.count and 1 or 0, 0);
+
+			if items_missing >= 0 then
+				missing:SetText("+" .. items_missing);
+				ATSW_SetButtonTextColor(missing, 0, 1, 0);
 			else
 				missing:SetText(items_missing);
-				missing:SetDisabledTextColor(1,0,0);
+				ATSW_SetButtonTextColor(missing, 1, 0, 0);
 			end
 			missing:Disable();
 			missing:Show();
@@ -2806,28 +3016,41 @@ function ATSWAuction_UpdateReagentList()
 			missing:Hide();
 		end
 	end
-	FauxScrollFrame_Update(ATSWSLScrollFrame, reagents, 5, 5);
+	ATSW_FauxScrollFrame_Update(ATSWSLScrollFrame, reagents, 5, 5);
 	return reagents;
 end
 
 function ATSWAuction_SearchForItem(itemname)
-	if(CanSendAuctionQuery()) then
-		BrowseName:SetText(itemname);
-		AuctionFrameBrowse_Search();
-		BrowseNoResultsText:SetText(BROWSE_NO_RESULTS);
+	if not itemname then return; end
+	if AuctionHouseFrame and AuctionHouseFrame.SearchBar and AuctionHouseFrame:IsVisible() then
+		AuctionHouseFrame.SearchBar.SearchBox:SetText(itemname);
+		AuctionHouseFrame.SearchBar:StartSearch();
 	end
 end
 
 -- merchant functions
 
-atsw_autobuy=false;
-atsw_merchantlist={};
+atsw_autobuy = false;
+atsw_merchantlist = {};
+
+function ATSWMerchant_GetItemInfo(slot)
+	if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+		local info = C_MerchantFrame.GetItemInfo(slot);
+		if info then
+			return info.name, info.texture, info.price, info.stackCount, info.numAvailable, info.isUsable;
+		end
+	elseif GetMerchantItemInfo then
+		return GetMerchantItemInfo(slot);
+	end
+	return nil;
+end
 
 function ATSWMerchant_InsertAutoBuyButton()
-	if(table.getn(atsw_queue)==0) then return; end
-	if(ATSWMerchant_Buy(true)==false) then return; end
+	if #atsw_queue == 0 then return; end
+	if ATSWMerchant_Buy(true) == false then return; end
 	ATSWAutoBuyButtonFrame:Show();
-	ATSWAutoBuyButtonFrame:SetPoint("TOPLEFT", "MerchantFrame", "TOPLEFT" , 60, -28);
+	ATSWAutoBuyButtonFrame:ClearAllPoints();
+	ATSWAutoBuyButtonFrame:SetPoint("TOPLEFT", MerchantFrame, "TOPLEFT", 60, -28);
 	ATSWAutoBuyButtonFrame:SetFrameStrata("HIGH");
 end
 
@@ -2841,15 +3064,20 @@ function ATSWMerchant_ExecuteAutoBuy()
 end
 
 function ATSWMerchant_UpdateMerchantList()
-	if(MerchantFrame:IsVisible()) then
-		local numitems=GetMerchantNumItems();
-		if(numitems==148) then numitems=0; end
-		for i=1,numitems,1 do
-			local itemname=ATSWMerchant_GetItemName(i);
-			if(itemname) then
-				local name, texture, price, quantity, numAvailable, isUsable = GetMerchantItemInfo(i);
-				if(numAvailable==-1) then
-					atsw_merchantlist[itemname]=true;
+	if MerchantFrame and MerchantFrame:IsVisible() then
+		local numitems = GetMerchantNumItems();
+		if numitems == 148 then numitems = 0; end
+		for i = 1, numitems, 1 do
+			local link = GetMerchantItemLink(i);
+			local itemID = ATSW_GetItemID(link);
+			local itemname = ATSWMerchant_GetItemName(i);
+			if itemname then
+				local _, _, _, _, numAvailable = ATSWMerchant_GetItemInfo(i);
+				if numAvailable == -1 then
+					atsw_merchantlist[itemname] = true;
+					if itemID then
+						atsw_merchantlist_ids[itemID] = true;
+					end
 				end
 			end
 		end
@@ -2858,86 +3086,85 @@ end
 
 function ATSWMerchant_GetItemName(slot)
 	local link = GetMerchantItemLink(slot);
-	if(link) then
-    	local _,_,name = string.find(link, "^.*%[(.*)%].*$");
-    	return name;
- 	else
-    	return nil;
-    end
+	if link then
+		local _, _, name = string.find(link, "^.*%[(.*)%].*$");
+		return name;
+	end
+	return nil;
 end
 
-function ATSWMerchant_CheckIfAvailable(itemname)
-	if(atsw_merchantlist[itemname]) then
+function ATSWMerchant_CheckIfAvailable(itemname, itemID)
+	if itemID and atsw_merchantlist_ids[itemID] then
 		return true;
-	else
-		return false;
 	end
+	if itemname and atsw_merchantlist[itemname] then
+		return true;
+	end
+	return false;
 end
 
 function ATSWMerchant_AutoBuy()
-	if(atsw_autobuy==true) then
+	if atsw_autobuy == true then
 		ATSWMerchant_Buy();
 	end
 end
 
 function ATSWMerchant_Buy(onlyCheck)
-	local needtobuy=false;
-	if(table.getn(atsw_queue)>0) then
-		if(MerchantFrame:IsVisible()) then
-			ATSW_NoteNecessaryItemsForQueue();
-			autobuymessage=false;
-			local numitems=GetMerchantNumItems();
-			if(numitems==148) then numitems=0; end
-			for i=1,numitems,1 do
-				local itemname=ATSWMerchant_GetItemName(i);
-				if(itemname) then
-					for k=1,table.getn(atsw_necessaryitems),1 do
-						if(atsw_necessaryitems[k]) then
-							if(atsw_necessaryitems[k].name==itemname) then
-								local stilltobuy=atsw_necessaryitems[k].cnt-ATSWInv_GetItemCount(itemname);
-								if(stilltobuy>0) then
-									local name, texture, price, quantity, numAvailable, isUsable = GetMerchantItemInfo(i);
-									local sName, sLink, iQuality, iLevel, iMinLevel, sType, sSubType, iCount = GetItemInfo(GetMerchantItemLink(i));
-									local itemstobuy=math.ceil(stilltobuy/quantity);
-									if(onlyCheck==nil or onlyCheck==false) then
-										if(iCount==nil) then
-											for l=1,itemstobuy,1 do
-												BuyMerchantItem(i,1);
-											end
-										else
-											local fullstackstobuy=math.floor(stilltobuy/iCount);
-											local fullstackitemcount=math.floor(iCount/quantity);
-											local resttobuy=math.ceil((stilltobuy-(fullstackstobuy*iCount))/quantity);
-											if(fullstackstobuy>0) then
-												for l=1,fullstackstobuy,1 do
-													BuyMerchantItem(i,fullstackitemcount);
-												end
-											end
-											if(resttobuy>0) then
-												BuyMerchantItem(i,resttobuy);
-											end
+	local needtobuy = false;
+	if #atsw_queue > 0 and MerchantFrame and MerchantFrame:IsVisible() then
+		ATSW_NoteNecessaryItemsForQueue();
+		local autobuymessage = false;
+		local numitems = GetMerchantNumItems();
+		if numitems == 148 then numitems = 0; end
+		for i = 1, numitems, 1 do
+			local link = GetMerchantItemLink(i);
+			local itemID = ATSW_GetItemID(link);
+			local itemname = ATSWMerchant_GetItemName(i);
+			if itemname then
+				for k = 1, #atsw_necessaryitems, 1 do
+					local nec = atsw_necessaryitems[k];
+					if nec and ((itemID and nec.itemID == itemID) or nec.name == itemname) then
+						local stilltobuy = nec.cnt - ATSWInv_GetItemCount(itemname, itemID);
+						if stilltobuy > 0 then
+							local _, _, price, quantity = ATSWMerchant_GetItemInfo(i);
+							quantity = quantity or 1;
+							local _, _, _, _, _, _, _, iCount = ATSW_API.GetItemInfo(link);
+							local itemstobuy = math.ceil(stilltobuy / quantity);
+							if not onlyCheck then
+								if iCount == nil then
+									for _ = 1, itemstobuy, 1 do
+										BuyMerchantItem(i, 1);
+									end
+								else
+									local fullstackstobuy = math.floor(stilltobuy / iCount);
+									local fullstackitemcount = math.floor(iCount / quantity);
+									local resttobuy = math.ceil((stilltobuy - (fullstackstobuy * iCount)) / quantity);
+									if fullstackstobuy > 0 then
+										for _ = 1, fullstackstobuy, 1 do
+											BuyMerchantItem(i, fullstackitemcount);
 										end
-										if(autobuymessage==false) then
-											ATSW_DisplayMessage(ATSW_AUTOBUYMESSAGE);
-											autobuymessage=true;
-										end
-										local totalprice=price*itemstobuy;
-										local gold=math.floor(totalprice/10000);
-										local silver=math.floor((totalprice-gold*10000)/100);
-										local copper=math.fmod(totalprice,100);
-										local moneystring="";
-										if(gold>0) then
-											moneystring=gold.."g "..silver.."s "..copper.."c";
-										elseif(silver>0) then
-											moneystring=silver.."s "..copper.."c";
-										else
-											moneystring=copper.."c";
-										end
-										ATSW_DisplayMessage((itemstobuy*quantity).."x "..GetMerchantItemLink(i).." ("..moneystring..")");
-									else
-										needtobuy=true;
+									end
+									if resttobuy > 0 then
+										BuyMerchantItem(i, resttobuy);
 									end
 								end
+								if autobuymessage == false then
+									ATSW_DisplayMessage(ATSW_AUTOBUYMESSAGE);
+									autobuymessage = true;
+								end
+								local totalprice = (price or 0) * itemstobuy;
+								local gold = math.floor(totalprice / 10000);
+								local silver = math.floor((totalprice - gold * 10000) / 100);
+								local copper = math.fmod(totalprice, 100);
+								local moneystring = copper .. "c";
+								if gold > 0 then
+									moneystring = gold .. "g " .. silver .. "s " .. copper .. "c";
+								elseif silver > 0 then
+									moneystring = silver .. "s " .. copper .. "c";
+								end
+								ATSW_DisplayMessage((itemstobuy * quantity) .. "x " .. (link or itemname) .. " (" .. moneystring .. ")");
+							else
+								needtobuy = true;
 							end
 						end
 					end
@@ -2950,27 +3177,27 @@ end
 
 -- all reagents for all queues frame functions
 
-atsw_displayreagentlist=false;
+atsw_displayreagentlist = false;
 
-function ATSWAllReagentListCharDropDown_OnLoad()
-	UIDropDownMenu_Initialize(this, ATSWAllReagentListCharDropDown_Initialize);
-	UIDropDownMenu_SetWidth(400);
-	UIDropDownMenu_SetSelectedID(ATSWAllReagentListCharDropDown, 1);
+function ATSWAllReagentListCharDropDown_OnLoad(self)
+	ATSW_DropDown_Initialize(self, ATSWAllReagentListCharDropDown_Initialize);
+	ATSW_DropDown_SetWidth(self, 400);
+	ATSW_DropDown_SetSelectedID(self, 1);
 end
 
-function ATSWAllReagentListCharDropDown_OnShow()
-	UIDropDownMenu_Initialize(this, ATSWAllReagentListCharDropDown_Initialize);
-	UIDropDownMenu_SetSelectedID(ATSWAllReagentListCharDropDown, 1);
-	FauxScrollFrame_SetOffset(ATSWARLFScrollFrame, 0);
+function ATSWAllReagentListCharDropDown_OnShow(self)
+	ATSW_DropDown_Initialize(self, ATSWAllReagentListCharDropDown_Initialize);
+	ATSW_DropDown_SetSelectedID(self, 1);
+	ATSW_FauxScrollFrame_SetOffset(ATSWARLFScrollFrame, 0);
 	ATSWAllReagentList_ScrollUpdate();
 end
 
 function ATSWAllReagentList_OpenBankFrame()
-	if(atsw_savednecessaryitems) then
-		for k, v in pairs(atsw_savednecessaryitems)  do
-			for k2, v2 in pairs(v) do
-				if(table.getn(v2)>0) then
-					ShowUIPanel(ATSWAllReagentListFrame);
+	if atsw_savednecessaryitems then
+		for _, v in pairs(atsw_savednecessaryitems) do
+			for _, v2 in pairs(v) do
+				if #v2 > 0 then
+					ATSWAllReagentListFrame:Show();
 					return;
 				end
 			end
@@ -2979,90 +3206,92 @@ function ATSWAllReagentList_OpenBankFrame()
 end
 
 function ATSWAllReagentList_CloseBankFrame()
-	HideUIPanel(ATSWAllReagentListFrame);
+	ATSWAllReagentListFrame:Hide();
 end
 
-function ATSWAllReagentListCharDropDown_Initialize()
-	local info={};
-	local count=0;
-	if(atsw_savednecessaryitems) then
-		for k, v in pairs(atsw_savednecessaryitems)  do
+function ATSWAllReagentListCharDropDown_Initialize(self)
+	local info = {};
+	local count = 0;
+	if atsw_savednecessaryitems then
+		for k, v in pairs(atsw_savednecessaryitems) do
 			for k2, v2 in pairs(v) do
-				if(table.getn(v2)>0) then
-					info.text=k.." - "..k2;
-					info.func=ATSWAllReagentListCharDropDownButton_OnClick;
-					info.checked=false;
-					info.charname=k;
-					UIDropDownMenu_AddButton(info);
-					count=count+1;
+				if #v2 > 0 then
+					info = ATSW_DropDown_CreateInfo();
+					info.text = k .. " - " .. k2;
+					info.func = ATSWAllReagentListCharDropDownButton_OnClick;
+					info.checked = false;
+					ATSW_DropDown_AddButton(info);
+					count = count + 1;
 				end
 			end
 		end
 	end
-	if(count==0) then
-		info.text=ATSW_ALLREAGENTLISTCHARDROPDOWNEMPTY;
-		info.func=nil;
-		info.checked=false;
-		UIDropDownMenu_AddButton(info);
+	if count == 0 then
+		info = ATSW_DropDown_CreateInfo();
+		info.text = ATSW_ALLREAGENTLISTCHARDROPDOWNEMPTY;
+		info.func = nil;
+		info.checked = false;
+		ATSW_DropDown_AddButton(info);
 	end
 end
 
-function ATSWAllReagentListCharDropDownButton_OnClick()
-	UIDropDownMenu_SetSelectedID(ATSWAllReagentListCharDropDown, this:GetID());
-	local charname, skillname=string.match(this:GetText(), "(%w*) %- (%w*)");
+function ATSWAllReagentListCharDropDownButton_OnClick(self)
+	ATSW_DropDown_SetSelectedID(ATSWAllReagentListCharDropDown, self:GetID());
+	local charname, skillname = string.match(self:GetText() or "", "(.-) %- (.+)");
 	ATSWAllReagentList_Update(charname, skillname);
-	FauxScrollFrame_SetOffset(ATSWARLFScrollFrame, 0);
+	ATSW_FauxScrollFrame_SetOffset(ATSWARLFScrollFrame, 0);
 end
 
 function ATSWAllReagentList_ScrollUpdate()
-	local charname, skillname=string.match(UIDropDownMenu_GetText(ATSWAllReagentListCharDropDown), "(%w*) %- (%w*)");
+	local text = ATSW_DropDown_GetText(ATSWAllReagentListCharDropDown) or "";
+	local charname, skillname = string.match(text, "(.-) %- (.+)");
 	ATSWAllReagentList_Update(charname, skillname);
 end
 
 function ATSWAllReagentList_Update(charname, skillname)
-	local offset=FauxScrollFrame_GetOffset(ATSWARLFScrollFrame);
-	local necessary={};
-	if(charname) then
-		ATSWAllReagentListFrameHeader1:SetText(ATSW_ALLREAGENTLISTFRAME_CH1..charname);
-		ATSWAllReagentListFrameHeader2:SetText(ATSW_ALLREAGENTLISTFRAME_CH1..UnitName("player"));
-		if(atsw_savednecessaryitems[charname] and atsw_savednecessaryitems[charname][skillname]) then
-			for k, v in pairs(atsw_savednecessaryitems[charname][skillname]) do
-				table.insert(necessary, {name=v.name,count=v.cnt,link=v.link});
+	local offset = ATSW_FauxScrollFrame_GetOffset(ATSWARLFScrollFrame);
+	local necessary = {};
+	if charname then
+		ATSWAllReagentListFrameHeader1:SetText(ATSW_ALLREAGENTLISTFRAME_CH1 .. charname);
+		ATSWAllReagentListFrameHeader2:SetText(ATSW_ALLREAGENTLISTFRAME_CH1 .. UnitName("player"));
+		if atsw_savednecessaryitems[charname] and atsw_savednecessaryitems[charname][skillname] then
+			for _, v in pairs(atsw_savednecessaryitems[charname][skillname]) do
+				table.insert(necessary, { name = v.name, count = v.cnt, link = v.link, itemID = v.itemID });
 			end
 		end
 	end
-	for i=1+offset, 7+offset, 1 do
-		local lcount=getglobal("ATSWARLFReagent"..(i-offset).."Count");
-		local lname=getglobal("ATSWARLFReagent"..(i-offset).."Item");
-		local lorigcount=getglobal("ATSWARLFReagent"..(i-offset).."OrigCount");
-		local llocalcount=getglobal("ATSWARLFReagent"..(i-offset).."LocalCount");
-		local laltcount=getglobal("ATSWARLFReagent"..(i-offset).."AltCount");
-		local lmerchant=getglobal("ATSWARLFReagent"..(i-offset).."Merchant");
-		if(necessary[i]) then
-			local localcount=ATSWInv_GetItemCount(necessary[i].name)+ATSWBank_GetItemCount(necessary[i].name);
-			local origcount=ATSWAlt_GetItemCount(necessary[i].name, charname);
-			local altcount=ATSWAlt_GetItemCount(necessary[i].name);
-			local merchant=ATSWMerchant_CheckIfAvailable(necessary[i].name);
-			if(UnitName("player")~=charname) then
-				altcount=altcount-origcount;
+	for i = 1 + offset, 7 + offset, 1 do
+		local rowIdx = i - offset;
+		local lcount = _G["ATSWARLFReagent" .. rowIdx .. "Count"];
+		local lname = _G["ATSWARLFReagent" .. rowIdx .. "Item"];
+		local lorigcount = _G["ATSWARLFReagent" .. rowIdx .. "OrigCount"];
+		local llocalcount = _G["ATSWARLFReagent" .. rowIdx .. "LocalCount"];
+		local laltcount = _G["ATSWARLFReagent" .. rowIdx .. "AltCount"];
+		local lmerchant = _G["ATSWARLFReagent" .. rowIdx .. "Merchant"];
+		local nec = necessary[i];
+		if nec then
+			local localcount = ATSWInv_GetItemCount(nec.name, nec.itemID) + ATSWBank_GetItemCount(nec.name, nec.itemID);
+			local origcount = ATSWAlt_GetItemCount(nec.name, charname, nec.itemID);
+			local altcount = ATSWAlt_GetItemCount(nec.name, nil, nec.itemID);
+			local merchant = ATSWMerchant_CheckIfAvailable(nec.name, nec.itemID);
+			if UnitName("player") ~= charname then
+				altcount = altcount - origcount;
 			end
-			lcount:SetText(necessary[i].count);
-			lname:SetText("["..necessary[i].name.."]");
-			lname.link=necessary[i].link;
-			lname.itemname=necessary[i].name;
+			lcount:SetText(nec.count);
+			lname:SetText("[" .. nec.name .. "]");
+			lname.link = nec.link;
+			lname.itemID = nec.itemID;
+			lname.itemname = nec.name;
 			lorigcount:SetText(origcount);
 			llocalcount:SetText(localcount);
 			laltcount:SetText(altcount);
-			laltcount.itemname=necessary[i].name;
-			if(merchant==true) then
-				lmerchant:SetText("X");
-			else
-				lmerchant:SetText("");
-			end
+			laltcount.itemname = nec.name;
+			lmerchant:SetText(merchant == true and "X" or "");
 		else
 			lcount:SetText("");
 			lname:SetText("");
-			lname.link=nil;
+			lname.link = nil;
+			lname.itemID = nil;
 			lorigcount:SetText("");
 			llocalcount:SetText("");
 			laltcount:SetText("");
@@ -3072,72 +3301,66 @@ function ATSWAllReagentList_Update(charname, skillname)
 		llocalcount:Disable();
 		lorigcount:Disable();
 	end
-	FauxScrollFrame_Update(ATSWARLFScrollFrame, table.getn(necessary), 7, 22);
+	ATSW_FauxScrollFrame_Update(ATSWARLFScrollFrame, #necessary, 7, 22);
 end
 
 function ATSWAllReagentList_FetchItemsFromBank(itemname)
-	if(atsw_bankopened==false) then return; end
-	local charname, skillname=string.match(UIDropDownMenu_GetText(ATSWAllReagentListCharDropDown), "(%w*) %- (%w*)");
-	local offset=FauxScrollFrame_GetOffset(ATSWARLFScrollFrame);
-	local necessary={};
-	if(charname) then
-		ATSWAllReagentListFrameHeader1:SetText(ATSW_ALLREAGENTLISTFRAME_CH1..charname);
-		ATSWAllReagentListFrameHeader2:SetText(ATSW_ALLREAGENTLISTFRAME_CH1..UnitName("player"));
-		if(atsw_savednecessaryitems[charname] and atsw_savednecessaryitems[charname][skillname]) then
-			for k, v in pairs(atsw_savednecessaryitems[charname][skillname]) do
-				table.insert(necessary, {name=v.name,count=v.cnt,link=v.link});
-			end
+	if atsw_bankopened == false then return; end
+	local text = ATSW_DropDown_GetText(ATSWAllReagentListCharDropDown) or "";
+	local charname, skillname = string.match(text, "(.-) %- (.+)");
+	local necessary = {};
+	if charname and atsw_savednecessaryitems[charname] and atsw_savednecessaryitems[charname][skillname] then
+		for _, v in pairs(atsw_savednecessaryitems[charname][skillname]) do
+			table.insert(necessary, { name = v.name, count = v.cnt, link = v.link, itemID = v.itemID });
 		end
 	end
-	for i=1,table.getn(necessary),1 do
-		local itemstofetch=0;
-		if(UnitName("player")==charname) then
-			itemstofetch=necessary[i].count-ATSWInv_GetItemCount(necessary[i].name);
+	for i = 1, #necessary, 1 do
+		local nec = necessary[i];
+		local itemstofetch = 0;
+		if UnitName("player") == charname then
+			itemstofetch = nec.count - ATSWInv_GetItemCount(nec.name, nec.itemID);
 		else
-			itemstofetch=necessary[i].count-ATSWAlt_GetItemCount(necessary[i].name, charname)-ATSWInv_GetItemCount(necessary[i].name);
+			itemstofetch = nec.count - ATSWAlt_GetItemCount(nec.name, charname, nec.itemID) - ATSWInv_GetItemCount(nec.name, nec.itemID);
 		end
-		if(itemstofetch>0 and (itemname==nil or itemname==necessary[i].name)) then
-			ATSWBank_FetchItemsFromBank(necessary[i].name, itemstofetch);
+		if itemstofetch > 0 and (itemname == nil or itemname == nec.name) then
+			ATSWBank_FetchItemsFromBank(nec.name, itemstofetch);
 		end
 	end
 end
 
--- slow scanning mechanism
+-- slow scanning mechanism (cache warmer for C_TradeSkillUI / C_Item)
 
-atsw_scan_timeout=0;
-atsw_scan_state=0;
-atsw_scan_delay=0.1;
-
-atsw_scan_numtradeskills=0;
-atsw_scan_nextskill=0;
+atsw_scan_timeout = 0;
+atsw_scan_state = 0;
+atsw_scan_delay = 0.05;
+atsw_scan_recipeIDs = {};
+atsw_scan_numtradeskills = 0;
+atsw_scan_nextskill = 0;
 
 function ATSW_InitSlowScan()
-	if(TradeSkillFrame and TradeSkillFrame:IsVisible() and ATSW_IsCurrentlyEnabled()) then
-		ATSW_HideBlizzardTradeSkillFrame();
-	end
-	if(CraftFrame and CraftFrame:IsVisible() and ATSW_IsCurrentlyEnabled() and GetCraftDisplaySkillLine()) then
-		ATSW_HideBlizzardCraftFrame();
-	end
-	local blah=ATSW_GetNumTradeSkills();
-	atsw_scan_timeout=3.0;
-	atsw_scan_state=1;
+	ATSW_RebuildRecipeItemMap();
+	atsw_scan_recipeIDs = atsw_recipeIDs;
+	atsw_scan_timeout = 0.2;
+	atsw_scan_state = 1;
 	ATSWScanDelayFrame:Show();
-	ATSWScanDelayFrameBar:SetMinMaxValues(0,1);
+	ATSWScanDelayFrameBar:SetMinMaxValues(0, 1);
 	ATSWScanDelayFrameBar:SetValue(0);
 	ATSWScanDelayFrameBarText:SetText(ATSW_SCAN_DELAY_FRAME_INITIALIZING);
 end
 
 function ATSW_FinalizeSlowScan()
-	atsw_scan_state=0;
+	atsw_scan_state = 0;
 	ATSWScanDelayFrame:Hide();
-	local version,build,date=GetBuildInfo();
-	local locale=GetLocale();
-	atsw_prescanned[atsw_selectedskill]=build..locale;
+	if atsw_selectedskill and atsw_selectedskill ~= "" and atsw_scan_numtradeskills > 0 then
+		local _, build = GetBuildInfo();
+		local locale = GetLocale();
+		atsw_prescanned[atsw_selectedskill] = build .. locale;
+	end
 	ATSW_ShowWindow();
 end
 
 function ATSW_AbortSlowScan()
-	atsw_scan_state=0;
+	atsw_scan_state = 0;
 	ATSWScanDelayFrame:Hide();
 	ATSW_HideWindow();
 end
@@ -3146,78 +3369,82 @@ function ATSW_SkipSlowScan()
 	ATSW_FinalizeSlowScan();
 end
 
-function ATSWScanDelayFrame_OnUpdate()
-	atsw_scan_timeout=atsw_scan_timeout-arg1;
-	if(atsw_scan_timeout<=0) then
-		atsw_scan_timeout=atsw_scan_delay;
-		if(atsw_scan_state==1) then
-			atsw_scan_state=2;
-			atsw_scan_numtradeskills=ATSW_GetNumTradeSkills();
-			atsw_scan_nextskill=1;
-			ATSWScanDelayFrameBar:SetMinMaxValues(0,atsw_scan_numtradeskills);
+function ATSWScanDelayFrame_OnUpdate(self, elapsed)
+	if not elapsed then return; end
+	atsw_scan_timeout = atsw_scan_timeout - elapsed;
+	if atsw_scan_timeout <= 0 then
+		atsw_scan_timeout = atsw_scan_delay;
+		if atsw_scan_state == 1 then
+			atsw_scan_state = 2;
+			ATSW_RebuildRecipeItemMap();
+			atsw_scan_recipeIDs = atsw_recipeIDs;
+			atsw_scan_numtradeskills = #atsw_scan_recipeIDs;
+			atsw_scan_nextskill = 1;
+			ATSWScanDelayFrameBar:SetMinMaxValues(0, math.max(1, atsw_scan_numtradeskills));
 		end
 		ATSW_ContinueSlowScan();
 	end
 end
 
 function ATSW_ContinueSlowScan()
-	if(atsw_scan_nextskill>=atsw_scan_numtradeskills) then
+	if atsw_scan_nextskill > atsw_scan_numtradeskills then
 		ATSW_FinalizeSlowScan();
 	else
-		local skillName, skillType, numAvailable, isExpanded = ATSW_GetTradeSkillInfo(atsw_scan_nextskill);
-		if(skillName~=nil) then
-			if(skillType~="header") then
-				local numReagents = ATSW_GetTradeSkillNumReagents(atsw_scan_nextskill);
-				local skillLink = ATSW_GetTradeSkillItemLink(atsw_scan_nextskill);
-				local numMade = ATSW_GetTradeSkillNumMade(atsw_scan_nextskill);
-				for j=1, numReagents, 1 do
-					local reagentName, reagentTexture, reagentCount, playerReagentCount = ATSW_GetTradeSkillReagentInfo(atsw_scan_nextskill, j);
-					local reagentLink = ATSW_GetTradeSkillReagentItemLink(atsw_scan_nextskill,j);
-				end
-			end
+		local recipeID = atsw_scan_recipeIDs[atsw_scan_nextskill];
+		if recipeID then
+			ATSW_API.GetRecipeInfo(recipeID);
+			ATSW_API.GetRecipeOutputInfo(recipeID);
+			ATSW_API.GetRecipeReagents(recipeID);
 		end
-		atsw_scan_nextskill=atsw_scan_nextskill+1;
 		ATSWScanDelayFrameBar:SetValue(atsw_scan_nextskill);
-		ATSWScanDelayFrameBarText:SetText(atsw_scan_nextskill.." / "..atsw_scan_numtradeskills);
+		ATSWScanDelayFrameBarText:SetText(atsw_scan_nextskill .. " / " .. atsw_scan_numtradeskills);
+		atsw_scan_nextskill = atsw_scan_nextskill + 1;
 	end
 end
-
 
 -- general utility functions
 
 function ATSW_DisplayMessage(msg)
-	DEFAULT_CHAT_FRAME:AddMessage(msg);
+	if DEFAULT_CHAT_FRAME then
+		DEFAULT_CHAT_FRAME:AddMessage(msg);
+	end
 end
 
 function ATSW_HexToDec(hex)
-	hex=string.upper(hex);
-	local total=0;
-	for i=1,string.len(hex),1 do
-		local char=string.byte(hex,i);
+	hex = string.upper(hex);
+	local total = 0;
+	local len = string.len(hex);
+	for i = 1, len, 1 do
+		local char = string.byte(hex, i);
 		local numeric;
-		if(char>64) then
-			numeric=char-55;
+		if char > 64 then
+			numeric = char - 55;
 		else
-			numeric=char-48;
+			numeric = char - 48;
 		end
-		total=total+numeric*math.pow(16,string.len(hex)-i);
+		total = total + numeric * (16 ^ (len - i));
 	end
 	return total;
 end
 
 function ATSW_GetItemID(link)
-	if(link) then
-		local _,_,id = string.find(link, "^.*|Hitem:(%d*):.*%[.*%].*$");
-		return id;
-	else
-		return nil;
+	if link then
+		local _, _, id = string.find(link, "|Hitem:(%d+)");
+		if id then
+			return tonumber(id);
+		end
 	end
+	return nil;
 end
 
-function ATSW_Round(number,decimals)
-	return math.floor((number*math.pow(10,decimals)+0.5))/math.pow(10,decimals);
+function ATSW_Round(number, decimals)
+	local mult = 10 ^ decimals;
+	return math.floor(number * mult + 0.5) / mult;
 end
 
 function ATSW_NOP()
 	-- do nothing!
 end
+
+SLASH_ATSW1 = "/atsw";
+SlashCmdList["ATSW"] = ATSW_Command;

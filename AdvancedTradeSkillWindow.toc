@@ -1,8 +1,16 @@
-## Interface: 20400
-## Title: AdvancedTradeSkillWindow
-## Notes: An improved window for your tradeskills (v0.6.10)
-## RequiredDeps:
-## SavedVariables: atsw_orderby,atsw_bankitemlist,atsw_merchantlist,atsw_itemlist,atsw_customsorting,atsw_customheaders,atsw_disabled,atsw_savedqueue,atsw_savednecessaryitems
-## SavedVariablesPerCharacter: atsw_prescanned,atsw_multicount,atsw_considerbank,atsw_consideralts,atsw_considermerchants,atsw_autobuy,atsw_recipetooltip,atsw_displayshoppinglist,atsw_displayreagentlist,atsw_newrecipelinks
+## Interface: 16001
+## Interface-Camelot: 16001
+## Interface-Forever: 16001
+## Title: Advanced Trade Skill Window
+## Notes: Enhanced profession window with crafting queue, multi-step crafting tree, reagent tracker, merchant auto-buy, and custom sorting (Ported for WoW: Forever 16001 / 12.x engine).
+## Author: Rene Schneider (Slarti), Ported for WoW: Forever
+## Version: 0.7.2
+## SavedVariables: atsw_orderby, atsw_disabled, atsw_savedqueue, atsw_savednecessaryitems, atsw_customsorting, atsw_customheaders, atsw_itemlist, atsw_bankitemlist, atsw_merchantlist, atsw_prescanned
+## SavedVariablesPerCharacter: atsw_considerbank, atsw_consideralts, atsw_considermerchants, atsw_autobuy, atsw_multicount, atsw_recipetooltip, atsw_displayshoppinglist, atsw_displayreagentlist, atsw_newrecipelinks
+
+atsw_language.lua
+atsw_abstraction.lua
+atsw.lua
 atsw.xml
+atsw_customsorting.lua
 atsw_customsorting.xml
